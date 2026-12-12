@@ -130,7 +130,8 @@
         };
 
         // Flush position on activation, scroll, resize, and keyboard viewport changes.
-        tools.addEventListener("toggle", placeMenu);
+        // The native toggle event can run after the first painted frame on reopen.
+        new MutationObserver(placeMenu).observe(tools, { attributeFilter: ["open"] });
         addEventListener("resize", placeMenu, { passive: true });
         addEventListener("scroll", placeMenu, { passive: true });
         viewport?.addEventListener("resize", placeMenu);

@@ -26,7 +26,7 @@ def verify(browser, server, width, reduced=False):
         page.set_default_timeout(5000)
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/") else route.abort())
         page.goto(origin + "/")
-        assert page.locator("#halo-loading, canvas, .demo-token").count() == 0
+        assert page.locator("#halo-loading, .demo-token").count() == 0
         page.locator("#routing-demo > summary").click()
         screen = page.locator("#routing-demo")
         expect(screen.locator("#sample-policy")).to_have_value("adaptive")

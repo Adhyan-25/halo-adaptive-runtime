@@ -57,7 +57,36 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
   flex-wrap: wrap;
   gap: 0 clamp(16px, 3vw, 28px);
 }
-.home-page .halo-header { justify-content: space-between; gap: 0 8px; }
+.home-page .halo-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.home-page .skip:focus { z-index: 6; }
+.home-page .halo-header .halo-nav-brand {
+  display: inline-grid;
+  gap: 0;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.home-page :is(button, a, select, summary):focus-visible {
+  outline: 2px solid var(--rust);
+  outline-offset: 2px;
+}
+.home-page main button:active { opacity: .8; }
+.home-page .hero-actions a {
+  border-radius: 12px;
+  padding-inline: 12px;
+}
+.home-page .hero-actions a:hover {
+  background: var(--paper-band);
+  text-decoration: none;
+}
+.home-page .hero-actions { column-gap: 4px; }
+#routing-demo { scroll-margin-top: 64px; }
 .home-page .halo-nav-brand {
   font-weight: 650;
   font-size: 1.125rem;
@@ -89,7 +118,7 @@ h2 { font: 700 clamp(38px,4.4vw,62px)/1.02 var(--display); letter-spacing: -.06e
   align-content: center;
   justify-items: center;
   text-align: center;
-  padding-block: 32px;
+  padding-block: clamp(14px, 3vh, 32px);
 }
 .home-start h1 {
   margin: 0 0 clamp(20px, 3svh, 30px);

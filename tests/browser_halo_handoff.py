@@ -28,7 +28,27 @@ def check(browser, origin, width):
 
     page.route("**/*", guard)
     page.goto(origin + "/")
-    assert not page.locator("canvas, #halo-loading").count()
+    ring = page.locator("#home-travelling-halo")
+    expect(ring.locator("canvas")).to_have_css("visibility", "visible")
+    assert ring.evaluate("el => getComputedStyle(el).pointerEvents === 'none'")
+    assert ring.locator("canvas").evaluate("""async canvas => {
+      const start = canvas.toDataURL();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return canvas.toDataURL() !== start;
+    }""")
+    page.locator("#routing-demo > summary").click()
+    page.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")
+    expect(ring).to_have_attribute("data-docked", "true")
+    brand = page.locator(".halo-nav-brand").bounding_box()
+    dock = ring.bounding_box()
+    assert abs((dock["x"] + dock["width"]/2) - (brand["x"] + brand["width"]/2)) < 2
+    assert abs(dock["y"] - brand["y"]) < 4
+    page.evaluate("window.scrollTo(0,0)")
+    expect(ring).to_have_attribute("data-docked", "false")
+    page.locator("#routing-demo > summary").click()
+    page.emulate_media(reduced_motion="reduce")
+    expect(ring.locator("canvas")).to_have_css("visibility", "hidden")
+    assert "halo-logo.svg" in ring.evaluate("el => getComputedStyle(el).backgroundImage")
     page.locator("#home-prompt").fill(draft)
     page.locator("#home-draft button[type=submit]").click()
     expect(page).to_have_url(origin + "/workbench")
@@ -39,6 +59,10 @@ def check(browser, origin, width):
     assert not writes, writes
     page.goto(origin + "/workbench")
     expect(page.locator("#goal")).to_have_value("")
+    page.goto(origin + "/")
+    page.reload()
+    expect(page.locator("#halo-loading")).to_be_hidden(timeout=7000)
+    expect(page.locator("#home-prompt")).to_be_editable()
     page.close()
     print(f"PASS {width}px draft handoff, no auto-send or repeat draft")
 

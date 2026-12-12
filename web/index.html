@@ -8,6 +8,8 @@
   <script src="./theme-init.js"></script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
+  <link rel="stylesheet" href="/halo-brand.css">
+  <link rel="stylesheet" href="/halo-loading-performance.css">
   <link rel="stylesheet" href="/dark-theme.css">
   <link rel="stylesheet" href="/home.css">
   <meta property="og:type" content="website">
@@ -24,10 +26,13 @@
   <meta name="twitter:description" content="An AI assistant for coding help, learning, writing, and everyday questions, powered by your connected local and cloud models.">
   <meta name="twitter:image" content="https://halo-adhyan-25.vercel.app/halo-share.png?v=classic">
   <script defer src="/home.js"></script>
+  <script defer src="/halo-loader.js"></script>
+  <script defer src="/halo-orbit.js"></script>
   <script defer src="./theme.js"></script>
   <script defer src="/admin-nav.js"></script>
 </head>
 <body class="home-page">
+<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark gold-orbit" aria-hidden="true"><canvas></canvas></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
   <a class="skip" href="#main">Skip to content</a>
   <header class="halo-header">
     <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
@@ -44,7 +49,9 @@
   </header>
   <main id="main">
     <section class="home-start" aria-labelledby="hero-title">
-      <img src="./halo-logo.svg" alt="" width="96" height="48">
+      <div class="home-halo-anchor" aria-hidden="true">
+        <div class="gold-orbit" id="home-travelling-halo"><canvas></canvas></div>
+      </div>
       <h1 id="hero-title">How can HALO help?</h1>
       <form id="home-draft" hidden>
         <textarea id="home-prompt" rows="2" maxlength="4000" aria-label="Draft a prompt" aria-describedby="draft-note" placeholder="Ask HALO anything…" required></textarea>
@@ -56,10 +63,10 @@
         </div>
         <p id="draft-error" role="alert" hidden>Tab storage is unavailable. Copy your draft before opening Workbench.</p>
       </form>
-      <div class="hero-actions">
+      <nav class="hero-actions" aria-label="Main navigation">
         <a href="/workbench" id="home-workbench">Try Workbench</a>
         <a href="/workbench#models">Add models</a>
-      </div>
+      </nav>
     </section>
 
     <details id="routing-demo">
