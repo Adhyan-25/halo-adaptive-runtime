@@ -25,6 +25,8 @@ def wait_for(page, condition):
 
 
 class Daemon(BaseHTTPRequestHandler):
+    capabilities = ["tools", "vision"]
+
     def log_message(self, *_):
         pass
     def answer(self,payload):
@@ -41,7 +43,7 @@ class Daemon(BaseHTTPRequestHandler):
         body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path=="/api/show":
             assert body["model"]=="fixture:latest"
-            return self.answer({"capabilities":["tools","vision"],"model_info":{}})
+            return self.answer({"capabilities":self.capabilities,"model_info":{}})
         assert self.path=="/api/chat"
         assert body["model"]=="fixture:latest"
         history=body["messages"]
@@ -142,6 +144,14 @@ if __name__=="__main__":
         expect(page.locator("#document-result")).to_contain_text("Garden found",timeout=20000)
         page.locator("#remove-document").click()
         png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        with patch.object(Daemon, "capabilities", ["tools"]):
+            page.locator("#attach-document-file").set_input_files({"name":"fixture.png","mimeType":"image/png","buffer":png})
+            expect(page.locator("#attachment-status")).to_contain_text("vision and tools",timeout=20000)
+            page.locator("#goal").fill("/agent Describe this image")
+            page.locator("#run-button").click()
+            expect(page.locator("#image-result")).to_contain_text("ollama pull",timeout=20000)
+            assert page.evaluate("runs.length")==saved
+            page.locator("#attached-image-preview button").click()
         page.locator("#attach-document-file").set_input_files({"name":"fixture.png","mimeType":"image/png","buffer":png})
         page.locator("#goal").fill("/agent Describe this image")
         page.locator("#run-button").click()

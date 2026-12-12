@@ -268,7 +268,7 @@ function attachWorkbenchImage(file) {
     setWorkbenchAttachmentStatus("That image couldn’t be opened. Choose another one.");
   };
   preview.src = url;
-  if (runtimeInfo.pi_agent) setWorkbenchAttachmentStatus("Start your prompt with /agent to use local vision and tools.");
+  if (runtimeInfo.pi_agent) void previewImageRoutes(workbenchImageAttachment);
   documentUI("attached-image-name").textContent = file.name || "Pasted image";
   documentUI("attached-image-preview").hidden = false;
   documentUI("composer-tools").open = false;

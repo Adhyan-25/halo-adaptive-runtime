@@ -233,3 +233,30 @@ html[data-theme="dark"] .guide-page main a:not(.button, .minimal-primary) { colo
   .guide-header-actions { gap: 7px; }
   .guide-header-actions .workbench-link { padding-inline: 8px; font-size: 10px; }
 }
+
+/* Shared neutral surfaces and gold action accents. */
+html:root:not([data-theme="dark"]) {
+  --paper: #f6f7fa; --paper-input: #fff; --paper-soft: #f0f3f7; --paper-ticket: #fff;
+  --paper-band: #e6ecf4; --ink: #162034; --muted: #526078; --line: #a8b3c4;
+  --line-soft: #d8dfe9; --rust: #795008; --rust-dark: #553600; --amber: #ffc357;
+}
+html:root[data-theme="dark"] {
+  --paper: #101520; --paper-soft: #1c2433; --paper-input: #171e2b; --paper-ticket: #171e2b;
+  --paper-band: #293449; --ink: #f2f5fb; --muted: #b1bed2; --line: #53627a;
+  --line-soft: #344056; --rust: #ffca6e; --amber: #ffc357;
+}
+html:root body { background: var(--paper); color: var(--ink); }
+html:root body .site-header { background: var(--paper-input); border-bottom: 1px solid var(--line-soft); }
+html:root body .minimal-main { padding-block: clamp(2rem, 6vw, 5rem); }
+html:root body .minimal-title, html:root body .minimal-main > h1 {
+  font: 600 clamp(2rem, 5vw, 3.75rem)/1.1 "Segoe UI", sans-serif; letter-spacing: -.045em;
+}
+html:root body .halo-card {
+  border: 1px solid var(--line-soft); border-radius: 16px;
+  background: var(--paper-input); color: var(--ink); box-shadow: 0 3px 12px #10182806;
+}
+html:root .minimal-main > details.halo-card { margin-block: 12px; padding: 4px 18px; }
+html:root .minimal-main > details[open].halo-card { padding-bottom: 18px; }
+html:root .minimal-main > details[open] > summary { border-bottom: 1px solid var(--line-soft); }
+html:root body .minimal-nav a[aria-current="page"] { text-decoration-color: var(--amber); text-decoration-thickness: 3px; }
+html:root body :focus-visible { outline-offset: 3px; }

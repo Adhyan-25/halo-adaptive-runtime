@@ -1071,3 +1071,33 @@ body.home-page .home-hero-compact .hero-actions {
   cursor: pointer;
 }
 #routing-demo { scroll-margin-top: calc(var(--home-header-height, 88px) + 12px); }
+
+body.home-page .home-hero-compact {
+  min-height: min(78svh, 760px); display: grid; grid-template-columns: 1.2fr 1fr;
+  gap: 2vw; padding-block: clamp(40px, 8vw, 110px); text-align: left;
+}
+body.home-page .home-hero-compact .hero-copy { justify-items: start; }
+body.home-page .home-hero-compact h1 {
+  font: 620 clamp(46px, 5.5vw, 82px)/1.04 "Segoe UI",sans-serif; letter-spacing: -.06em;
+  margin: 0; color: var(--ink);
+}
+body.home-page #hero-title em { font: italic 1em/1.08 Georgia,serif; color: var(--ink); }
+.hero-kicker { font: 600 12px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; margin: 0 0 22px; color: var(--rust); }
+.hero-summary { font-size: clamp(17px, 1.5vw, 21px); color: var(--muted); max-width: 43ch; margin: 24px 0 0; }
+body.home-page .home-hero-compact .hero-actions { justify-content: start; gap: 12px; }
+body.home-page .hero-actions .button { border-radius: 12px; box-shadow: none; }
+body.home-page .hero-actions .button-primary { background: #ffc357; color: #151f30; border-color: transparent; }
+.route-art { display: grid; place-items: center; width: 100%; color: var(--muted); }
+.route-art > * { grid-area: 1/1; }
+.route-art svg { width: 100%; }
+body.home-page .route-art .home-halo-anchor { width: 56%; height: auto; aspect-ratio: 3.2; margin: 0; }
+body.home-page .receipt-strip { background: #162034; color: #fff; }
+body.home-page .receipt-strip li > span:first-child { color: #ffc357; }
+@media (max-width: 800px) {
+  body.home-page .home-hero-compact { grid-template-columns: 100%; text-align: center; gap: 22px; }
+  body.home-page .home-hero-compact .hero-copy { justify-items: center; }
+  body.home-page .home-hero-compact .hero-actions { justify-content: center; }
+  .route-art { grid-row: 1; width: min(58vw, 245px); }
+  body.home-page .home-hero-compact h1 { font-size: clamp(36px, 8vw, 56px); }
+}
+body.home-page .hero-actions .button-secondary { background: var(--paper-input); color: var(--ink); border-color: var(--line); }

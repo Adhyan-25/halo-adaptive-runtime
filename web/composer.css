@@ -349,7 +349,34 @@
   font: 600 1rem/1 var(--sans);
   color: var(--rust);
 }
-#model-picker[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+#model-picker[open] {
+  width: min(480px, calc(100vw - 20px));
+  max-height: min(560px, calc(100dvh - 20px));
+  border-radius: 18px;
+  padding: 10px;
+  background: var(--paper-input);
+  box-shadow: 0 16px 54px #10182926;
+}
+#model-picker #model-results { min-height: 0; max-height: 390px; overflow: auto; }
+#model-picker .model-option { gap: 6px; font-weight: 600; padding: 10px; }
+#model-picker .model-option-name { white-space: normal; overflow-wrap: anywhere; }
+
+#model-picker .model-evidence { margin-top: 4px; color: var(--muted); }
+#model-picker .model-count { font-size: 12px; line-height: 1.4; }
+#model-picker .model-picker-footer { padding-top: 6px; }
+#model-picker .model-picker-row + .model-picker-row { border-top: 1px solid var(--line-soft); }
+#model-picker .model-option[aria-pressed=true] { box-shadow: inset 3px 0 var(--amber); }
+#workbench .prompt-composer {
+  background: var(--paper-input); border-radius: 18px; padding: clamp(9px, 2vw, 16px);
+  box-shadow: 0 6px 24px #1729420a, 0 1px 3px #17294209;
+}
+#workbench .prompt-composer:focus-within { border-color: var(--rust); }
+#workbench .welcome h1 { font: 600 clamp(2rem, 5vw, 3rem)/1.12 var(--sans); letter-spacing: -.045em; }
+#workbench .composer-model { background: var(--paper-soft); border: 1px solid var(--line-soft); }
+#workbench #attachment-status:not(:empty) {
+  color: var(--ink); font-size: .875rem; padding: 8px 12px; border-left: 3px solid var(--amber);
+  background: var(--paper-soft); line-height: 1.5; overflow-wrap: anywhere;
+}
 #model-picker .model-option-name { flex: 1 1 auto; }
 #model-picker .model-picker-row {
   display: grid;
@@ -378,9 +405,9 @@
 #model-picker .model-option-provider {
   flex: 0 0 auto;
   max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: .74rem;
 }
@@ -597,3 +624,13 @@
 .attachment-status:empty { display: none; }
 
 #model-picker .model-evidence { display: block; white-space: normal; overflow-wrap: anywhere; font-weight: normal; font-size: .75rem; line-height: 1.35; }
+
+@media (max-width: 480px) {
+  #model-picker .model-option:not([data-model-id="smart-routing"]) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px;
+  }
+  #model-picker .model-option:not([data-model-id="smart-routing"]) .model-option-provider {
+    grid-row: 2; max-width: none; font-size: .7rem;
+  }
+  #model-picker .model-option-mark { grid-column: 2; grid-row: 1; }
+}

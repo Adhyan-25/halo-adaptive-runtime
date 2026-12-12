@@ -244,3 +244,9 @@ Custom SMTP, email templates, and the Auth email/redirect/security settings rema
 ### Manual format check
 
 The Harness page provides a fixed sample prompt to try outside HALO. Paste its raw reply to check the structured format and expected answer separately in the browser. Nothing is submitted or saved, and manual results do not become provider observations or alter routing. This is a one-question check, not evidence of tool use.
+
+## Workbench image readiness and visual refresh
+
+Local Pi checks Ollama model IDs and digests when an image is attached. Only metadata goes into this check. Smart and pinned image runs require local vision and tools, and the adapter validates the selected model again. A chat-ready count does not imply image support. The setup hint suggests an optional download. HALO never downloads weights or switches to a cloud image provider automatically.
+
+The model picker scrolls independently of its footer. Full capability evidence and version identity remain in the accessible description and hover title. The shared theme covers all HTML entry points. Browser fixtures cover missing vision, immediate submission, and picker footer visibility.

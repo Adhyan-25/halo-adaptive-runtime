@@ -57,6 +57,9 @@ def check(browser, host, width):
     open_picker()
     assert page.locator('#model-results [aria-pressed="true"]').get_attribute("data-model-id") == "smart-routing"
     label = page.locator('#model-results [data-model-id="ollama:fixture:latest"] .model-evidence').inner_text()
+    assert "sha256:" not in label
+    assert page.locator("#browse-models").evaluate("""button =>
+        button.getBoundingClientRect().bottom <= button.closest("dialog").getBoundingClientRect().bottom""")
     assert "Ready for chat" in label and "Tools not tested" in label and "Vision not tested" in label
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     assert not page.locator('#model-results [data-model-id^="anthropic:"]').count()

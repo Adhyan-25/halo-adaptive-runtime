@@ -734,6 +734,7 @@ function pickComposerRoute(modelId) {
   savePreferences();
   renderSlotControls();
   syncForm();
+  if (runtimeInfo.pi_agent && getWorkbenchImageAttachment()) void previewImageRoutes(getWorkbenchImageAttachment());
 }
 
 function availableFavorites() {
@@ -1127,10 +1128,11 @@ function renderPickerEvidence(button, entry) {
     "Structured output: " + format[evidence.schema], "Answer format " + evidence.answer,
     evidence.contextTokens ? evidence.contextTokens + " context tokens" : "Context limit unknown"];
   if (evidence.version) description.push("Installed " + evidence.version);
-  const label = element("small", "model-evidence", description.join(" · "));
+  const label = element("small", "model-evidence", description.slice(0, 3).join(" · "));
+  button.title = description.join(" · ");
   label.setAttribute("aria-hidden", "true");
   button.querySelector(".model-option-name").append(label);
-  button.setAttribute("aria-description", label.textContent);
+  button.setAttribute("aria-description", button.title);
 }
 
 function renderModelResults() {
@@ -1159,7 +1161,7 @@ function renderModelResults() {
       && (!strictZeroCostControl.checked || allowsStrictModel(model))
       && !HaloRoutingPreferences.routeBlock(model, prefs)).map(model => model.provider + ":" + model.model));
     smart.append(element("span", "model-option-name", "Smart routing"),
-      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready` : "No models ready"), mark);
+      element("span", "model-option-provider", ready.size ? `${Math.min(ready.size, 12)} ready for chat` : "No models ready"), mark);
     smart.title = "Uses models enabled in Settings → Routing pool.";
     smart.addEventListener("click", () => pickComposerRoute(null));
     list.append(smart);
@@ -1175,7 +1177,7 @@ function renderModelResults() {
     button.append(element("span", "model-option-provider", model.provider === "ollama"
       ? model.community ? "Community · Ollama" : "Local" : PROVIDERS[model.provider].name));
     if (composer) renderPickerEvidence(button, model);
-    if (model.community) button.title = model.sub;
+    if (model.community) button.title = [model.sub, button.title].filter(Boolean).join(" · ");
     const mark = element("span", "model-option-mark", selected ? "✓" : "");
     mark.setAttribute("aria-hidden", "true");
     button.append(mark);
@@ -1223,7 +1225,7 @@ function renderModelResults() {
   cycle.title = cycle.disabled ? (busy ? "Available after the reply finishes" : "No other favorite is available") : "Ctrl+Alt+P";
   document.querySelector("#model-count").textContent = composer
     ? busy ? "Finish or stop the current reply before switching models."
-      : "Smart can switch models. Picking a model sends one request to it only."
+      : "Smart chooses automatically. Pick a model to pin it."
     : models.length + (models.length === 1 ? " configured model" : " configured models");
 }
 
@@ -1265,7 +1267,7 @@ function positionModelPicker(trigger) {
   if (!modelPicker.open || !trigger) return;
   const rect = trigger.getBoundingClientRect();
   const margin = 10;
-  const width = Math.min(360, window.innerWidth - margin * 2);
+  const width = modelPicker.offsetWidth;
   const height = modelPicker.offsetHeight || 380;
   const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
   const below = rect.bottom + 6;
@@ -3185,6 +3187,52 @@ async function runWorkbenchImage(attachment, compare) {
 }
 
 const isAgentPrompt = value => /^\/agent(?:\s|$)/i.test(value.trim());
+const imageSetupHint = "No matching local model reported both vision and tools. Enable one in the routing pool or run ollama pull qwen3-vl:4b in a terminal, then refresh models.";
+
+// The desktop Pi runner only accepts one stage at a time. Share an in-flight
+// metadata check when Send follows attachment, then discard its result.
+let pendingPiProbe;
+async function checkPiCandidates(models, vision) {
+  const candidates = models.filter(m => m.connected && localAgentModel(m))
+    .map(m => ({modelId:m.model, expectedDigest:m.verifiedVersion}));
+  if (!candidates.length) return [];
+  const body = JSON.stringify({candidates, vision});
+  while (pendingPiProbe) {
+    if (pendingPiProbe.body === body) return pendingPiProbe.result;
+    await pendingPiProbe.result.catch(() => {});
+  }
+  const result = fetch("/api/pi-agent", {
+    method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
+    body, signal:AbortSignal.timeout(20000)
+  }).then(async response => {
+    if (!response.ok) throw new Error("Could not check local Pi models. Check Ollama and refresh models.");
+    return (await response.json()).eligible;
+  }).finally(() => { pendingPiProbe = null; });
+  pendingPiProbe = {body, result};
+  return result;
+}
+
+async function previewImageRoutes(attachment) {
+  const {models, pinnedId} = workbenchModelRoute(false);
+  const pinned = models.find(model => model.id === pinnedId);
+  if (pinned && pinned.provider !== "ollama") {
+    setWorkbenchAttachmentStatus(pinned.provider === "gemini" && GEMINI_WORKBENCH_VISION.has(resolvedModelName(pinned))
+      ? "Ask without /agent to review sending this image to Gemini." : "Choose a local vision model with tools or Gemini 2.5 Flash for images.");
+    return;
+  }
+  setWorkbenchAttachmentStatus("Checking local vision support…");
+  let message;
+  try {
+    const eligible = await checkPiCandidates(models, true);
+    message = eligible.length ? "Use /agent for local images. Available: " + eligible.join(", ")
+      : pinnedId ? "This model is unavailable for local images. Choose Smart or a local model with vision and tools." : imageSetupHint;
+  } catch {
+    message = "Could not check local vision support. Check Ollama and refresh models.";
+  }
+  if (attachment === getWorkbenchImageAttachment() && pinnedId === composerPinnedId)
+    setWorkbenchAttachmentStatus(message);
+}
+
 const localAgentModel = m => m.provider === "ollama" && !m.isCloud && m.verifiedVersion;
 
 function piDocumentText(attachment) {
@@ -3311,16 +3359,10 @@ async function runExecution(compare) {
     const startedAt = performance.now();
     let models = (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
       .filter(model => (!agent || localAgentModel(model)) && (!conversation.pinned || model.id === conversation.pinned.id));
-    if (agent && values.policy === "adaptive" && models.length > 1) {
-      const candidates = models.filter(m=>m.connected).map(m=>({modelId:m.model,expectedDigest:m.verifiedVersion}));
-      const response = await fetch("/api/pi-agent", {
-        method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({candidates,vision:!!imageAttachment}),signal:AbortSignal.timeout(20000)
-      });
-      if (!response.ok) throw new Error("Could not check local Pi models.");
-      const {eligible} = await response.json();
-      models = models.filter(m=>eligible.includes(m.model));
-      if (!models.length) throw new Error(imageAttachment ? "Choose a local model with both vision and tools." : "Choose a local model with tools.");
+    if (agent && (imageAttachment || (values.policy === "adaptive" && models.length > 1))) {
+      const eligible = await checkPiCandidates(models, !!imageAttachment);
+      models = models.filter(m => eligible.includes(m.model));
+      if (!models.length) throw new Error(imageAttachment ? imageSetupHint : "Choose a local model with tools.");
     }
     const result = await HaloTasks.execute({
     ...values, strategy, costLimit, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
