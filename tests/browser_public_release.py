@@ -12,10 +12,15 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+class PreviewServer(ThreadingHTTPServer):
+    # Chromium requests the Workbench scripts and styles in a burst.
+    request_queue_size = 32
+
+
 PAGES = {
-    "/": "Give each task the right model.",
+    "/": "How can HALO help?",
     "/guide": "Setup guide",
-    "/why-halo": "Maximum intelligence. Minimum cost.",
+    "/why-halo": "One assistant. Your choice of models.",
     "/workbench": "How can HALO help?",
     "/harness.html": "Model compatibility",
     "/effort.html": "Reasoning effort explorer",
@@ -76,18 +81,13 @@ def verify(browser, width, height, theme, origin):
                              parseFloat(getComputedStyle(el).outlineWidth) >= 2""")
 
             if path == "/":
-                assert page.locator(".gold-orbit").count() == 1
-                if width < 500:
-                    assert page.locator(".receipt-strip").bounding_box()["y"] >= height - 1
-                go = page.locator("#dispatch")
-                go.click()
+                expect(page.locator("#home-prompt")).to_be_in_viewport()
+                page.locator("#routing-demo > summary").focus()
+                page.keyboard.press("Enter")
+                assert page.locator("#routing-demo").evaluate("el => el.open")
+                page.locator("#dispatch").click()
                 expect(page.locator(".screen-output")).to_have_text(
                     "Task completed. Model assessment passed.", timeout=10000)
-                expect(page.get_by_role("heading", name="Before you begin.")).to_have_count(1)
-                faq = page.locator(".faq-list summary").first
-                faq.focus()
-                page.keyboard.press("Enter")
-                assert faq.evaluate("el => el.parentNode.open")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             elif path == "/guide":
                 row = page.locator(".minimal-list > .minimal-disclosure > summary").nth(1)
@@ -96,6 +96,7 @@ def verify(browser, width, height, theme, origin):
                 assert row.evaluate("el => el.parentNode.open")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             elif path == "/workbench":
+                page.wait_for_function("window.haloReady", timeout=10000)
                 page.get_by_role("button", name="Add models", exact=True).click()
                 title = page.get_by_role("heading", name="Add models", exact=True)
                 expect(title).to_be_focused()
@@ -118,7 +119,7 @@ def verify(browser, width, height, theme, origin):
 
 def main():
     web = Path(__file__).resolve().parents[1] / "web"
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticPageHandler, directory=web)) as server:
+    with PreviewServer(("127.0.0.1", 0), partial(StaticPageHandler, directory=web)) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             run_matrix(f"http://127.0.0.1:{server.server_port}")

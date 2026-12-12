@@ -13,9 +13,11 @@ def verify(browser, base, width, desktop):
     page.set_default_timeout(4000)
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
     page.goto(base + "/")
-    assert "AI assistant" in page.locator("#hero-title").inner_text()
+    assert "How can HALO help?" in page.locator("#hero-title").inner_text()
     page.screenshot(path=f"/tmp/halo-brief-copy-home-{width}-{desktop}.png")
     page.locator(".hero-actions").get_by_role("link", name="Try Workbench").click()
+    page.wait_for_url(base + "/workbench")
+    page.locator("#goal").wait_for()
     assert page.get_by_role("heading", name="How can HALO help?").is_visible()
     assert page.locator(".welcome").get_by_text("Ask a question, work through code, or learn something new.").is_visible()
     assert page.locator("#goal").input_value() == ""

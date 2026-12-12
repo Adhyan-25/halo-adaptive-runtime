@@ -1,4 +1,4 @@
-"""Check the HALO TV word-by-word entrance in web and desktop modes."""
+"""Exercise the lightweight offline routing demo on web and desktop."""
 import os
 import sys
 import tempfile
@@ -26,36 +26,16 @@ def verify(browser, server, width, reduced=False):
         page.set_default_timeout(5000)
         page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origin + "/") else route.abort())
         page.goto(origin + "/")
-        # Avoid the unrelated splash obscuring the test window while it checks the TV.
-        page.wait_for_function("!document.querySelector('#halo-loading:not([hidden])')")
-        # Preserve the word entrance when the optional simulator is opened away from the viewport.
-        page.locator("#routing-demo").evaluate("details => details.open = true")
-        screen = page.locator("#console .screen")
-        task = screen.locator(".screen-task")
-        expect(task).to_have_text(">_ Plan how to troubleshoot a slow checkout.")
-        if not reduced:
-            words = task.locator(".demo-token")
-            expect(words.first).to_have_css("opacity", "0")
-            screen.evaluate("""screen => {
-                window.demoFrames = [];
-                const words = [...screen.querySelectorAll('.screen-task .demo-token')];
-                function sample() {
-                    const count = words.filter(word => +getComputedStyle(word).opacity > .5).length;
-                    window.demoFrames.push(count);
-                    if (count < words.length) requestAnimationFrame(sample);
-                }
-                requestAnimationFrame(sample);
-                screen.scrollIntoView({block: 'center', behavior: 'instant'});
-            }""")
-            expect(words.last).to_have_css("opacity", "1")
-            frames = page.evaluate("demoFrames")
-            assert any(0 < count < words.count() for count in frames), frames
-            expect(screen.locator(".screen-output .demo-token").last).to_have_css("opacity", "1")
-        else:
-            assert task.locator(".demo-token").count() == 0
-            expect(task).to_be_visible()
+        assert page.locator("#halo-loading, canvas, .demo-token").count() == 0
+        page.locator("#routing-demo > summary").click()
+        screen = page.locator("#routing-demo")
+        expect(screen.locator("#sample-policy")).to_have_value("adaptive")
         page.locator("#dispatch").click()
         expect(screen.locator(".screen-output")).to_have_text("Task completed. Model assessment passed.")
+        screen.locator("#sample-policy").select_option("local")
+        expect(screen.locator(".screen-log")).to_be_hidden()
+        page.locator("#dispatch").click()
+        expect(screen.locator(".screen-output")).to_have_text("Local check failed. Cloud retry skipped.")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         print(f"PASS {width}px, reduced={reduced}, {type(server).__name__}", flush=True)
 

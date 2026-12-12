@@ -17,7 +17,7 @@ def check(browser, base, width):
     expect(page.locator(".benchmark-ticket")).to_have_count(0)
     expect(page.locator(".budget-example")).to_have_count(0)
     expect(page.get_by_role("button", name="Run demo")).to_be_hidden()
-    expect(page.get_by_role("heading", name="What can you do with HALO?")).to_be_visible()
+    expect(page.locator("#home-prompt")).to_be_visible()
 
     page.goto(base + "/#routing-demo")
     expect(page.get_by_role("button", name="Run demo")).to_be_visible()
@@ -41,7 +41,7 @@ def check(browser, base, width):
     expect(page.locator("#benchmark-button")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.close()
-    print(f"PASS {width}px: focused Home and Why, deep-linked TV, retained cost comparison and optional compatibility")
+    print(f"PASS {width}px: focused Home and Why, deep-linked demo, retained cost comparison and optional compatibility")
 
 
 if __name__ == "__main__":

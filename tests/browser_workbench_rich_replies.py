@@ -51,7 +51,9 @@ $\includegraphics{https://example.com/leak.svg}$
 def verify(browser, base, width, path="/workbench.html"):
     page = browser.new_page(viewport={"width": width, "height": 860},
                             is_mobile=width < 600, has_touch=width < 600, reduced_motion="reduce",
-                            color_scheme="dark" if width < 600 else "light", permissions=["clipboard-read","clipboard-write"])
+                            color_scheme="dark" if width < 600 else "light")
+    # Inspect the exact copy payload without OS newline conversions or clipboard writes.
+    page.add_init_script("navigator.clipboard.writeText = async text => { window.copiedReply = text; };")
     external = []
     def route_request(route):
         if route.request.url.startswith(base + "/"):
@@ -80,8 +82,10 @@ def verify(browser, base, width, path="/workbench.html"):
         page.locator("#run-button").click()
         page.wait_for_function("!busy && selectedRun?.status === 'completed'")
 
+    assert page.evaluate("typeof window.katex === 'undefined'")
     send("What is a quadratic equation?")
     answer = page.locator("#trace .assistant-content")
+    answer.locator("math").first.wait_for(state="attached")
     assert answer.locator("math").count() >= 5, "Inline/display equations must render as MathML, not raw LaTeX"
     assert answer.locator("math mfrac").count() == 1
     assert answer.locator("math mtable").count() == 1, "Render matrix cells as real MathML"
@@ -97,7 +101,7 @@ def verify(browser, base, width, path="/workbench.html"):
     assert answer.locator("img, svg, script, [onerror], [href^='javascript:']").count() == 0
     assert not any("example.com" in url for url in external)
     page.locator("#trace").get_by_role("button", name="Copy response", exact=True).click()
-    assert page.evaluate("navigator.clipboard.readText()") == page.evaluate("selectedRun.result")
+    assert page.evaluate("window.copiedReply") == page.evaluate("selectedRun.result")
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     if width == 320:
         assert answer.locator(".assistant-table").evaluate("(el) => el.scrollWidth > el.clientWidth")

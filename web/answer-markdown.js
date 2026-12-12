@@ -84,23 +84,44 @@ const answerMarkdown = (() => {
     return false;
   }, { alt: ["paragraph", "reference", "blockquote"] });
 
-  function printMath(token, displayMode) {
-    let content;
-    try {
-      content = katex.renderToString(token.content, {
-        output: "mathml", displayMode, trust: false, maxExpand: 200, maxSize: 12,
-      });
-    } catch {
-      content = md.utils.escapeHtml(token.markup);
-    }
-    return displayMode
-      ? `<div class="assistant-math assistant-overflow">${content}</div>`
-      : `<span class="assistant-inline-math">${content}</span>`;
+  // Keep escaped source readable until the local math renderer is available.
+  function printMath(tokens, i, _options, env) {
+    const token = tokens[i];
+    const index = env.formulas.push(token.content) - 1;
+    const content = md.utils.escapeHtml(token.markup);
+    return token.type === "answer_math_block"
+      ? `<div class="assistant-math assistant-overflow" data-formula="${index}">${content}</div>`
+      : `<span class="assistant-inline-math" data-formula="${index}">${content}</span>`;
   }
-  md.renderer.rules.answer_math_inline = (tokens, i) => printMath(tokens[i], false);
-  md.renderer.rules.answer_math_block = (tokens, i) => printMath(tokens[i], true);
+  md.renderer.rules.answer_math_inline = printMath;
+  md.renderer.rules.answer_math_block = printMath;
   return md;
 })();
+
+let mathRenderer;
+function renderFormulas(fragment, formulas) {
+  if (!formulas.length) return;
+  const nodes = fragment.querySelectorAll("[data-formula]");
+  mathRenderer ??= new Promise(resolve => {
+    const script = document.createElement("script");
+    script.src = "/vendor/katex-0.19.1.min.js";
+    script.onload = () => resolve(window.katex);
+    script.onerror = () => resolve(null);
+    document.head.append(script);
+  });
+  mathRenderer.then(katex => {
+    if (!katex) { mathRenderer = null; return; }
+    for (const node of nodes) {
+      try {
+        const math = katex.renderToString(formulas[node.dataset.formula], {
+          output: "mathml", displayMode: node.classList.contains("assistant-math"),
+          trust: false, maxExpand: 200, maxSize: 12,
+        });
+        node.innerHTML = math;
+      } catch { /* An invalid expression keeps its escaped source. */ }
+    }
+  });
+}
 
 function renderAssistantMarkdown(target, text) {
   const source = String(text);
@@ -111,7 +132,9 @@ function renderAssistantMarkdown(target, text) {
   // Only the parser/KaTeX output enters the template, never the raw answer.
   const template = document.createElement("template");
   try {
-    template.innerHTML = answerMarkdown.render(source);
+    const formulas = [];
+    template.innerHTML = answerMarkdown.render(source, { formulas });
+    renderFormulas(template.content, formulas);
   } catch {
     target.textContent = source;
     return;

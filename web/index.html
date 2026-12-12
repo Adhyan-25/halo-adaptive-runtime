@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eee5d1">
+  <meta name="theme-color" content="#fcfbf9">
   <meta name="description" content="HALO is an AI assistant for coding help, learning, writing, and everyday questions. Choose a connected model or use Smart routing.">
   <script src="./theme-init.js"></script>
   <title>HALO — Hybrid Adaptive Local-first Orchestration</title>
   <link rel="icon" type="image/svg+xml" href="./halo-favicon.svg">
+  <link rel="stylesheet" href="/dark-theme.css">
   <link rel="stylesheet" href="/home.css">
-<meta property="og:type" content="website">
+  <meta property="og:type" content="website">
   <meta property="og:site_name" content="HALO">
   <meta property="og:url" content="https://halo-adhyan-25.vercel.app/">
   <meta property="og:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
@@ -22,200 +23,81 @@
   <meta name="twitter:title" content="HALO — Hybrid Adaptive Local-first Orchestration">
   <meta name="twitter:description" content="An AI assistant for coding help, learning, writing, and everyday questions, powered by your connected local and cloud models.">
   <meta name="twitter:image" content="https://halo-adhyan-25.vercel.app/halo-share.png?v=classic">
-  <link rel="stylesheet" href="./halo-brand.css">
-  <link rel="stylesheet" href="./halo-loading-performance.css">
-  <link rel="stylesheet" href="./dark-theme.css">
-  <link rel="stylesheet" href="/motion-polish.css">
-  <script defer src="/scroll-reveal.js"></script>
   <script defer src="/home.js"></script>
-  <script defer src="./halo-loader.js"></script>
-  <script defer src="/halo-orbit.js"></script>
   <script defer src="./theme.js"></script>
   <script defer src="/admin-nav.js"></script>
 </head>
 <body class="home-page">
-<div id="halo-loading" class="halo-loading" aria-hidden="true"><div class="halo-loading-inner"><div class="halo-loading-mark gold-orbit" aria-hidden="true"><canvas></canvas></div><span class="halo-loading-name">HALO</span><span class="halo-loading-subtitle">Hybrid Adaptive Local-first Orchestration</span></div></div>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="site-header halo-header">
-    <div class="halo-nav">
-      <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
-      <nav class="nav" aria-label="Main navigation">
-        <a href="/workbench">Workbench</a>
-        <a href="/workbench#models">Add models</a>
-        <a href="/why-halo">Why HALO</a>
-        <a href="/guide">Guide</a>
-        <a href="/account">Account</a>
-        <a href="/admin" data-admin-nav hidden>Admin</a>
-      </nav>
-      <div class="halo-nav-actions">
-        <a class="repo-star" href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer" aria-label="Star HALO on GitHub"><svg class="nav-star-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9L6.6 20l1-6.2-4.4-4.4 6.1-.9z"/></svg><span>Star repo</span></a>
-        <a data-halo-install class="nav-download" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" aria-label="Download HALO for Windows"><span>Download</span><svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
-        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-toggle-icon" aria-hidden="true">&#9790;</span></button>
-      </div>
+  <header class="halo-header">
+    <a class="halo-nav-brand" href="/" aria-label="HALO home">HALO</a>
+    <div class="halo-nav-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.7 14.2A9 9 0 0 1 9.8 3.3a9 9 0 1 0 10.9 10.9Z"/>
+          <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+        </svg>
+      </button>
+      <a href="/account">Account</a>
+      <a href="/admin" data-admin-nav hidden>Admin</a>
     </div>
   </header>
   <main id="main">
-    <section class="wrap hero home-hero-compact" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="hero-kicker">HALO &nbsp; / &nbsp; Local + cloud</p>
-        <h1 id="hero-title">An AI assistant.<br><em>Your choice of models.</em></h1>
-        <p class="hero-summary">Pick a model for your prompt or let Smart routing choose from the models you connect.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="/workbench">Try Workbench <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7H9m8 0v8"/></svg></a>
-          <a data-halo-install class="button button-secondary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" target="_blank" rel="noopener noreferrer">Download <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a>
+    <section class="home-start" aria-labelledby="hero-title">
+      <img src="./halo-logo.svg" alt="" width="96" height="48">
+      <h1 id="hero-title">How can HALO help?</h1>
+      <form id="home-draft" hidden>
+        <textarea id="home-prompt" rows="2" maxlength="4000" aria-label="Draft a prompt" aria-describedby="draft-note" placeholder="Ask HALO anything…" required></textarea>
+        <div class="draft-actions">
+          <span id="draft-note">Review in Workbench before sending.</span>
+          <button type="submit">Continue
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
         </div>
-      </div>
-      <div class="route-art" aria-hidden="true">
-        <svg viewBox="0 0 480 420" fill="none" stroke="currentColor">
-          <g transform="translate(240 210)" stroke-opacity=".35">
-            <circle r="180" stroke-dasharray="2 6"/>
-            <circle r="138"/><circle r="112" stroke-dasharray="1 5"/>
-            <ellipse rx="218" ry="78" transform="rotate(-32)"/>
-            <ellipse rx="218" ry="78" transform="rotate(32)"/>
-          </g>
-          <g fill="currentColor" stroke="none"><circle cx="60" cy="210" r="5"/><circle cx="378" cy="210" r="5"/></g>
-          <g fill="#ffc357" stroke="none"><circle cx="108" cy="88" r="10"/><circle cx="372" cy="332" r="10"/></g>
-        </svg>
-        <div class="home-halo-anchor"><div class="minimal-orbit gold-orbit" id="home-travelling-halo"><canvas></canvas></div></div>
+        <p id="draft-error" role="alert" hidden>Tab storage is unavailable. Copy your draft before opening Workbench.</p>
+      </form>
+      <div class="hero-actions">
+        <a href="/workbench" id="home-workbench">Try Workbench</a>
+        <a href="/workbench#models">Add models</a>
       </div>
     </section>
 
-    <section class="receipt-strip" aria-label="What HALO offers">
-      <ul class="wrap" role="list">
-        <li><span aria-hidden="true">◉</span><span>Local or cloud models</span></li>
-        <li><span aria-hidden="true">✦</span><span>Smart routing</span></li>
-        <li><span aria-hidden="true">↗</span><span>Attachments</span></li>
-        <li><span aria-hidden="true">≡</span><span>Incognito</span></li>
-      </ul>
-    </section>
-
-    <section class="wrap overview section-space" id="overview" aria-labelledby="overview-title">
-      <div class="section-intro reveal">
-        <p class="label section-label">Meet HALO</p>
-        <h2 id="overview-title">What can you do with HALO?</h2>
-        <p>Talk through a bug, learn a new topic, write a first draft, or ask an everyday question.</p>
-      </div>
-      <div class="input-output">
-        <article class="example-sheet input-sheet halo-card">
-          <h3>Think something through</h3>
-          <p class="example-goal">“Why does this Python loop skip the last item?”</p>
-          <p>Ask a follow-up without starting over.</p>
-        </article>
-        <article class="example-sheet output-sheet halo-card">
-          <h3>Bring your own files when needed</h3>
-          <p>Attach a file when your question depends on it. Source mode finds matching passages in notes and searchable PDFs without calling a model.</p>
-        </article>
-      </div>
-      <div class="use-case-line reveal"><span class="label">Use the models you already have</span><span>Local Ollama</span><span>Free cloud access</span><span>Paid API models</span></div>
-    </section>
-
-    <section class="wrap journey" id="how" aria-labelledby="route-title">
-      <div class="journey-heading">
-        <p class="label section-label">Model choice and privacy</p>
-        <h2 id="route-title">Chat your way.</h2>
-      </div>
-      <div class="journey-steps">
-        <article class="journey-step halo-card" id="prepare">
-          <h3>Pick a model</h3>
-          <p>Use a connected cloud model, or run an installed Ollama model with HALO Desktop.</p>
-        </article>
-        <article class="journey-step halo-card" id="select">
-          <h3>Or let HALO choose</h3>
-          <p>Smart routing can select an eligible model and show what it used. Set usage limits before sending when cost matters.</p>
-        </article>
-        <article class="journey-step halo-card" id="verify">
-          <h3>Use Incognito when you need it</h3>
-          <p>HALO won’t save the chat. If you choose a cloud model, its provider still receives what you send.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="wrap desktop-section section-space" id="download-for-windows" aria-labelledby="desktop-title">
-      <div class="desktop-poster reveal halo-card">
-        <div class="desktop-heading"><p class="label">HALO Desktop / Windows x64</p><span class="desktop-halo-anchor" aria-hidden="true"></span><h2 id="desktop-title">Your models.<br>Your machine.<br><em>Your workbench.</em></h2></div>
-        <div class="desktop-capabilities">
-          <article><h3>Use local or cloud models.</h3></article>
-          <article><h3>See every model's part.</h3></article>
-          <article><h3>Give cloud usage a limit.</h3></article>
-          <article><h3>Pick up where you left off.</h3></article>
-        </div>
-        <div class="desktop-download"><div><a data-halo-install class="button button-primary" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe" target="_blank" rel="noopener noreferrer">Download HALO.exe <svg class="download-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></a><a class="text-link" href="/guide">Full setup guide · GUI &amp; command line ↗</a></div><p>Python and the offline guide are included. WebView2 is required.</p></div>
-        <p class="desktop-release-note">Windows 10 / 11 x64 · portable app · unsigned. Public download; no GitHub sign-in required. <a href="https://github.com/Adhyan-25/HALO/releases/latest" target="_blank" rel="noopener noreferrer">Release notes ↗</a></p>
-      </div>
-    </section>
-
-    <section class="questions-band section-space" id="questions" aria-labelledby="questions-title">
-      <div class="wrap questions-layout">
-        <div class="reveal"><p class="label section-label">A few useful details</p><h2 id="questions-title">Before <br>you begin.</h2></div>
-        <div class="faq-list">
-          <details class="reveal halo-card"><summary>How does HALO choose a model?</summary><p>It considers enabled, connected models, estimated API prices, model limits, and recorded outcomes. Adaptive routing starts with the lowest-cost eligible option and escalates only when needed.</p></details>
-          <details class="reveal halo-card"><summary>Can HALO break a complex request into steps?</summary><p>Smart routing can split a complex request, route the steps to eligible models, and combine their answers. A pinned model answers directly. This does not grant access to your files or the ability to run commands.</p></details>
-          <details class="reveal halo-card"><summary>Can I try it without paying for an API?</summary><p>Connect a provider's free tier or use a local Ollama model. Provider availability and usage limits apply.</p></details>
-          <details class="reveal halo-card"><summary>Where does my task and API key go?</summary><p>Cloud runs send your task through HALO to the provider you selected. Keys stay out of saved traces.</p></details>
-        </div>
-      </div>
-    </section>
-
-    <section class="wrap section-space home-routing-tools" id="bench" aria-labelledby="routing-tools-title">
-      <h2 id="routing-tools-title">Cost and routing tools</h2>
-      <p>Go deeper when you need it. Live model comparisons can incur API charges.</p>
-      <p><a class="text-link" href="/workbench#compare">Compare models and usage</a> · <a class="text-link" href="/why-halo#budget-demo">Plan your API budget</a></p>
     <details id="routing-demo">
-      <summary>See a routing simulation</summary>
-      <figure class="console reveal" id="console" data-reveal-repeat data-phase="ready">
-        <div class="console-face">
-          <div class="console-top">
-            <span class="screw" aria-hidden="true"></span>
-            <span class="console-name">HALO<span>Routing console</span></span>
-            <span class="console-vents" aria-hidden="true"></span>
-            <span class="screw" aria-hidden="true"></span>
-          </div>
-          <div class="bezel">
-            <div class="screen">
-              <div class="screen-top"><span><i aria-hidden="true"></i> Sample signal</span><span>SIMULATION</span></div>
-              <p class="screen-task"><span aria-hidden="true">&gt;_</span> Plan how to troubleshoot a slow checkout.</p>
-              <ol class="screen-log">
-                <li data-stage="input"><span>01</span><span>Request received</span><b></b></li>
-                <li data-stage="local"><span>02</span><span>Local model</span><b></b></li>
-                <li data-stage="check"><span>03</span><span>Model assessment</span><b></b></li>
-                <li data-stage="cloud"><span>04</span><span>Cloud retry</span><b></b></li>
-              </ol>
-              <p class="screen-output" aria-live="polite" aria-atomic="true">Awaiting dispatch <span class="cursor" aria-hidden="true"></span></p>
-            </div>
-          </div>
-          <div class="control-panel">
-            <div class="console-leds" aria-label="Route indicators">
-              <span class="local-light"><i aria-hidden="true"></i>Local</span>
-              <span class="cloud-light"><i aria-hidden="true"></i>Cloud</span>
-            </div>
-            <div class="dispatch-control" hidden>
-              <div class="policy-picker">
-                <span id="sample-policy-caption" hidden>Routing policy</span>
-                <button id="sample-policy-trigger" class="policy-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="sample-policy-menu" aria-labelledby="sample-policy-caption sample-policy-label"><span id="sample-policy-label">Adaptive</span></button>
-                <div id="sample-policy-menu" class="policy-menu" role="listbox" aria-label="Routing policy" hidden>
-                  <button type="button" role="option" aria-selected="true" data-policy="adaptive">Adaptive</button>
-                  <button type="button" role="option" aria-selected="false" data-policy="local">Local only</button>
-                </div>
-                <select id="sample-policy" hidden><option value="adaptive">Adaptive</option><option value="local">Local only</option></select>
-              </div>
-              <button id="dispatch" type="button">Run demo</button>
-            </div>
-          </div>
+      <summary>How does Smart routing work?</summary>
+      <p>HALO chooses from the models you connect. In this example, a local model tries first. Adaptive routing can retry with an eligible cloud model if the first answer falls short.</p>
+      <div id="console">
+        <p class="screen-task">“Plan how to troubleshoot a slow checkout.”</p>
+        <div class="demo-controls" hidden>
+          <label for="sample-policy">Routing policy</label>
+          <select id="sample-policy">
+            <option value="adaptive">Adaptive</option>
+            <option value="local">Local only</option>
+          </select>
+          <button id="dispatch" type="button">Run demo</button>
         </div>
-        <figcaption>Illustrative simulation. No models or API keys used.</figcaption>
-        <noscript><p>Enable JavaScript to run the demo.</p></noscript>
-      </figure>
-    </details>
-
-    </section>
-
-    <section class="closing" id="start">
-      <div class="wrap closing-inner reveal">
-        <div><h2>Start with a question.</h2><p>Debug a snippet, make a study plan, draft a message, or ask about a file. Start with any connected model.</p></div>
-        <a class="button button-primary" href="/workbench">Try HALO <span aria-hidden="true">↗</span></a>
+        <noscript>Enable JavaScript to run the demo.</noscript>
+        <div role="status" aria-atomic="true">
+          <ol class="screen-log" hidden>
+            <li>The local model returns an incomplete plan.</li>
+            <li id="retry-result"></li>
+          </ol>
+          <p class="screen-output"></p>
+        </div>
+        <small>Simulation only. No model calls or API charges.</small>
       </div>
-    </section>
+      <nav aria-label="Routing tools">
+        <a href="/workbench#compare">Compare models and usage</a>
+        <a href="/why-halo#budget-demo">Plan your API budget</a>
+      </nav>
+    </details>
   </main>
-  <footer class="wrap footer"><nav aria-label="Footer"><a href="/why-halo">Why HALO?</a><a href="/guide">Setup guide</a><a href="https://github.com/Adhyan-25/HALO" target="_blank" rel="noopener noreferrer">GitHub</a><a href="#main">Back to top ↑</a></nav></footer>
+  <footer>
+    <nav aria-label="Resources">
+      <a href="/why-halo">Why HALO</a>
+      <a href="/guide">Setup guide</a>
+      <a data-halo-install id="download-for-windows" href="https://github.com/Adhyan-25/HALO/releases/latest/download/HALO.exe">Download for Windows</a>
+      <a href="https://github.com/Adhyan-25/HALO">GitHub</a>
+    </nav>
+  </footer>
 </body>
 </html>

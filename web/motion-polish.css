@@ -4,9 +4,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 :root {
   --halo-control-height: 48px;
   --halo-control-radius: 10px;
-  --halo-card-radius: 20px;
-  --halo-hover-scale: 1.05;
-  --halo-card-lift: 0 14px 32px #28231926;
+  --halo-card-radius: 14px;
   --halo-section-space: clamp(3.25rem, 7vw, 7rem);
   --halo-content-gap: clamp(1rem, 2.5vw, 2rem);
 }
@@ -21,62 +19,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .home-page .button { padding-inline: 21px; }
 .halo-minimal .minimal-actions a { padding-inline: 20px; }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .home-page .button,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
-    .star-link, .theme-toggle, .dispatch-control button) {
-    transition: transform 220ms ease, background-color 180ms ease;
-  }
-
-  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
-    .desktop-heading h2, .closing h2),
-  .halo-minimal .minimal-title {
-    transform-origin: left center;
-    transition: transform 260ms cubic-bezier(.2,.8,.2,1);
-  }
-  .home-page :is(.hero h1, .section-intro h2, .journey-heading h2,
-    .desktop-heading h2, .closing h2):hover,
-  .halo-minimal .minimal-title:hover {
-    transform: scale(1.035);
-  }
-
-  .home-page .button:hover,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button, .workbench-link,
-    .star-link, .theme-toggle, .dispatch-control button):hover {
-    z-index: 2;
-    transform: translateY(-1px) scale(1.025);
-  }
-  .home-page .button:active,
-  .halo-minimal :is(.minimal-actions a, .button, .quiet-button,
-    .workbench-link, .star-link, .dispatch-control button):active {
-    transform: translateY(0) scale(.98);
-  }
-}
-
-:root[data-theme="dark"] {
-  --halo-card-lift: 0 15px 34px #0007;
-}
 :root .halo-card.halo-card {
   position: relative;
   border-radius: var(--halo-card-radius);
   box-shadow: none;
   transform: none;
-}
-:root .home-page :is(.desktop-heading, .desktop-release-note) {
-  background: transparent;
-  border-color: var(--line-soft, var(--line));
-}
-:root .home-page .example-goal { background: transparent; }
-.home-page :is(.example-sheet, .policy-card) h3 { margin: 0 0 .7rem; }
-.home-page :is(.example-sheet, .policy-card) > p {
-  margin: 0;
-  color: var(--ink);
-  font: 1rem/1.6 var(--sans);
-}
-.home-page .example-sheet > .example-goal {
-  margin: 0 0 .75rem;
-  padding: 0;
-  border: 0;
 }
 .guide-page .provider-card .provider-list span {
   padding: 0;
@@ -84,20 +31,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   background: transparent;
   font: .94rem/1.5 var(--sans);
 }
-:root .home-page .journey-step {
-  min-block-size: 0;
-  scroll-margin-top: 8rem;
-}
-:root .home-page .journey-step h3 { margin: 0 0 .55rem; }
-:root .home-page .journey-step p { margin: 0; }
-
-/* Reveal translation and hover scale use separate properties so they can coexist. */
+/* Optional reveal for guide sections. */
 @media (prefers-reduced-motion: no-preference) {
-  :root .halo-card.halo-card,
   html.halo-motion-enabled .halo-scroll-reveal {
     transition: opacity 440ms ease-out var(--halo-reveal-delay, 0ms),
-      translate 480ms cubic-bezier(.2,.75,.25,1) var(--halo-reveal-delay, 0ms),
-      scale 210ms cubic-bezier(.2,.75,.25,1), box-shadow 210ms ease-out;
+      translate 480ms cubic-bezier(.2,.75,.25,1) var(--halo-reveal-delay, 0ms);
   }
   html.halo-motion-enabled .halo-scroll-reveal:not(.halo-scroll-visible, :focus-within) {
     opacity: 0;
@@ -116,17 +54,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     translate: 0 18px;
   }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root .halo-card.halo-card:hover:not(:has(.halo-card:hover)) {
-    z-index: 2;
-    scale: var(--halo-hover-scale);
-    box-shadow: var(--halo-card-lift);
-  }
-}
-@media (max-width: 760px) {
-  :root { --halo-hover-scale: 1.025; }
-}
-
 /* The same navigation bar sits above each page's own controls. */
 body > .halo-header.site-header {
   position: sticky;
@@ -135,24 +62,6 @@ body > .halo-header.site-header {
   background: var(--paper);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, var(--paper));
   backdrop-filter: none;
-}
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  @media (prefers-reduced-transparency: no-preference) {
-    body > .halo-header.site-header {
-      background: linear-gradient(180deg,
-        color-mix(in srgb, color-mix(in srgb, var(--paper) 96%, white) 97%, transparent),
-        color-mix(in srgb, var(--paper) 86%, transparent));
-      border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent);
-      box-shadow: inset 0 1px color-mix(in srgb, white 28%, transparent),
-        0 3px 16px color-mix(in srgb, var(--ink) 8%, transparent);
-      -webkit-backdrop-filter: blur(15px) saturate(1.2);
-      backdrop-filter: blur(15px) saturate(1.2);
-    }
-    :root[data-theme="dark"] body > .halo-header.site-header {
-      background: color-mix(in srgb, var(--paper) 98%, transparent);
-      box-shadow: none;
-    }
-  }
 }
 .halo-nav {
   display: grid;
@@ -195,32 +104,21 @@ body > .halo-header.site-header {
   gap: .35rem;
   min-height: 38px;
   padding: .45rem .65rem;
-  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border: 1px solid transparent;
   border-radius: 8px;
   color: var(--ink);
-  background: color-mix(in srgb, var(--paper) 85%, var(--line));
+  background: transparent;
   font: 500 .75rem/1.2 "Segoe UI", sans-serif;
   white-space: nowrap;
 }
 .halo-nav-actions .repo-star:hover,
 .halo-nav-actions .nav-download:hover,
 .halo-nav-actions .updates-nav:hover {
-  background: color-mix(in srgb, var(--paper) 72%, var(--rust));
+  background: var(--paper-band);
 }
 .nav-star-icon, .download-icon { display: block; flex: none; }
 .halo-nav-actions .updates-nav[data-state="available"] { color: var(--paper); background: var(--rust); border-color: var(--rust); }
 .halo-nav-actions .updates-nav[data-state="up_to_date"] { color: var(--pass); }
-.halo-nav-actions .theme-toggle {
-  width: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  height: 34px;
-  margin-left: .1rem;
-  border: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--paper) 78%, transparent);
-  backdrop-filter: blur(12px);
-}
 .halo-nav-actions [hidden] { display: none !important; }
 body > .halo-header .halo-nav nav {
   display: flex;
@@ -248,14 +146,13 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
   min-height: 38px;
   height: 38px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--ink) 58%, var(--paper));
-  background: color-mix(in srgb, var(--paper) 94%, var(--ink));
+  border: 1px solid transparent;
+  background: transparent;
   cursor: pointer;
 }
 .halo-header .halo-nav .theme-toggle:hover {
   transform: none;
-  background: color-mix(in srgb, var(--paper) 85%, var(--rust));
-  border-color: var(--rust);
+  background: var(--paper-band);
 }
 .halo-header .halo-nav .theme-toggle:focus-visible {
   outline: 2px solid var(--rust);
@@ -453,12 +350,6 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 }
 
 /* Shared spacing and type for the page sections and Workbench panels. */
-.home-page :is(.section-space, .journey, .bench-layout) { padding-block: var(--halo-section-space); }
-.home-page :is(.input-output, .journey-steps, .policy-grid, .setup-grid, .status-grid) { gap: var(--halo-content-gap); }
-.home-page :is(.example-sheet, .journey-step, .policy-card, .setup-card, .status-card) {
-  padding: clamp(1.35rem, 3vw, 2.35rem);
-}
-.home-page :is(.policy-card, .setup-card, .status-card) { min-block-size: 0; }
 .halo-minimal .minimal-main { width: min(1000px, calc(100% - 36px)); padding-block: var(--halo-section-space); }
 .halo-minimal .minimal-title { font-size: clamp(2.35rem, 5.5vw, 4.6rem); line-height: 1.07; text-wrap: balance; }
 .halo-minimal .minimal-detail { padding-block: .5rem 2rem; line-height: 1.65; }
@@ -466,7 +357,7 @@ body > .halo-header .halo-nav nav a:is(:hover, [aria-current="page"]) {
 .workbench-page .panel-header h1 { font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.2; }
 
 /* Style controls while keeping their native input and keyboard semantics. */
-:root { --halo-scroll-thumb: color-mix(in srgb, var(--rust) 55%, var(--line)); }
+:root { --halo-scroll-thumb: var(--line); }
 html, body :where(*) { scrollbar-width: thin; scrollbar-color: var(--halo-scroll-thumb) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--halo-scroll-thumb); border-radius: 999px; }

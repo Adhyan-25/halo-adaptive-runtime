@@ -62,7 +62,6 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/routing-preferences.js": ("routing-preferences.js", "text/javascript"),
           "/task-routing.css": ("task-routing.css", "text/css"),
           "/composer.css": ("composer.css", "text/css"),
-          "/halo-loading-performance.css": ("halo-loading-performance.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/home.js": ("home.js", "text/javascript"),
           "/home.css": ("home.css", "text/css"), "/style.css": ("style.css", "text/css"),
           "/guide": ("guide.html", "text/html"), "/guide/": ("guide.html", "text/html"),
@@ -76,8 +75,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/halo-favicon.svg": ("halo-favicon.svg", "image/svg+xml"),
           "/halo-brand.css": ("halo-brand.css", "text/css"),
           "/dark-theme.css": ("dark-theme.css", "text/css"),
-          "/theme.js": ("theme.js", "text/javascript"),
-          "/halo-loader.js": ("halo-loader.js", "text/javascript")}
+          "/theme.js": ("theme.js", "text/javascript")}
 ASSETS["/pdf-source.mjs"] = ("pdf-source.mjs", "text/javascript")
 for _pdf_asset in ("pdf.min.mjs", "pdf.worker.min.mjs", "ready.json"):
     ASSETS[f"/vendor/halo-pdf/{_pdf_asset}"] = (
@@ -87,7 +85,6 @@ ASSETS["/answer-markdown.js"] = ("answer-markdown.js", "text/javascript")
 ASSETS["/vendor/markdown-it-15.0.3.min.js"] = ("vendor/markdown-it-15.0.3.min.js", "text/javascript")
 ASSETS["/vendor/katex-0.19.1.min.js"] = ("vendor/katex-0.19.1.min.js", "text/javascript")
 ASSETS["/minimal.css"] = ("minimal.css", "text/css")
-ASSETS["/halo-orbit.js"] = ("halo-orbit.js", "text/javascript")
 
 ASSETS["/harness.html"] = ("harness.html", "text/html")
 ASSETS["/harness.css"] = ("harness.css", "text/css")
@@ -546,6 +543,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class LocalHTTPServer(ThreadingHTTPServer):
+    # Give WebView2 room to queue parallel stylesheet and script requests at startup.
+    request_queue_size = 32
+
     # Windows SO_REUSEADDR permits two apps to bind the same address, producing
     # unpredictable replies instead of a useful "port in use" startup error.
     allow_reuse_address = os.name != "nt"

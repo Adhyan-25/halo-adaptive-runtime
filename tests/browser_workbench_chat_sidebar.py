@@ -19,6 +19,8 @@ def verify(browser, base, width):
       window.savedRuns = [];
       const mockFetch = window.fetch;
       window.fetch = (url, options) => {
+        if (url === '/api/history/clear' && JSON.parse(options.body).confirmation === 'delete-all-history')
+          return Promise.resolve(Response.json({ok:true}));
         if (url === '/api/record') savedRuns.push(JSON.parse(options.body));
         return mockFetch(url, options);
       };
@@ -141,6 +143,7 @@ def verify(browser, base, width):
     page.evaluate("navigate('history')")
     assert page.locator("#history-content").get_by_text("Who are you?",exact=True).count() == 2
     page.locator("#clear-history").click()
+    page.locator("#confirm-delete-history").click()
     open_sidebar()
     assert page.locator("#chat-list").get_by_text("No saved chats yet").is_visible()
     assert page.evaluate("loadLocalRuns().length") == 0

@@ -4032,8 +4032,23 @@ for (const link of document.querySelectorAll('.nav a[href^="#"]')) {
 window.addEventListener("popstate", () => showView(location.hash.slice(1)));
 window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
 
+// The home composer transfers text within this tab only. Never submit on arrival.
+function takeHomeDraft() {
+  try {
+    const draft = sessionStorage.getItem("halo-home-draft");
+    if (draft === null) return;
+    sessionStorage.removeItem("halo-home-draft");
+    const goal = form.elements.goal;
+    if (!location.hash && !goal.value && draft.trim() && draft.length <= goal.maxLength) {
+      goal.value = draft;
+      goal.focus({preventScroll:true});
+    }
+  } catch { /* The Workbench also works with browser storage disabled. */ }
+}
+
 async function bootstrap() {
   showView(location.hash.slice(1));
+  takeHomeDraft();
   syncForm();
   renderHistory();
 

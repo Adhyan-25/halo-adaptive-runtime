@@ -48,6 +48,7 @@ def verify(browser, base, width, motion, path="/workbench.html"):
         return !busy && result && !result.hasAttribute('aria-busy') &&
             result.textContent.includes('Final marker. 👩‍💻');
     }""")
+    answer.locator("math").first.wait_for(state="attached")
     assert answer.locator("math").count() == 1
     assert answer.get_by_role("columnheader", name="Value").is_visible()
     assert answer.inner_text().endswith("Final marker. 👩‍💻")

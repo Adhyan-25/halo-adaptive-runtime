@@ -1,4 +1,4 @@
-"""Optional Chromium check: only the hero shows on first view; demo stays reachable."""
+"""Optional Chromium check: the composer fits in the first viewport; demo stays reachable."""
 import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -25,20 +25,18 @@ if __name__ == "__main__":
                                         has_touch=True, is_mobile=True, reduced_motion="reduce")
                 page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
                 page.goto(base + "/")
-                page.get_by_role("heading", name="An AI assistant. Your choice of models.").wait_for()
+                page.locator("#home-prompt").wait_for()
                 boxes = page.evaluate("""() => ({
-                    fold: innerHeight, strip: document.querySelector('.receipt-strip').getBoundingClientRect().top,
-                    actions: document.querySelector('.hero-actions').getBoundingClientRect().bottom,
+                    fold: innerHeight, composer: document.querySelector('#home-draft').getBoundingClientRect().bottom,
                     overflow: document.documentElement.scrollWidth - innerWidth,
                 })""")
-                assert boxes["strip"] >= boxes["fold"] - 1, (width, height, boxes)
-                assert boxes["actions"] < boxes["fold"] and boxes["overflow"] == 0, (width, height, boxes)
-                assert page.locator(".hero-actions a").count() == 2
+                assert boxes["composer"] <= boxes["fold"] and boxes["overflow"] == 0, (width, height, boxes)
+                assert page.locator("a#home-workbench").is_visible()
                 page.goto(base + "/#routing-demo")
                 page.wait_for_function("""() => {
                     const el = document.querySelector('#routing-demo');
                     const top = el.getBoundingClientRect().top;
-                    return top >= 0 && top < innerHeight / 2;
+                    return top >= 0 && top < innerHeight;
                 }""")
                 assert page.get_by_role("button", name="Run demo").is_visible()
                 print(f"PASS clear first screen and reachable demo at {width}x{height}", flush=True)

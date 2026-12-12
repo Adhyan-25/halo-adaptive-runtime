@@ -31,10 +31,10 @@ def verify(browser, server, width, native):
             before = len(calls)
             page.goto(origin + path)
             expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()") == "#1b1a16"
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()") == "#1c1c1b"
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             header = page.locator(".halo-header")
-            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()") == "#eee5d2"
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()") == "#f6f5f1"
             if path == "/":
                 header_height = round(header.bounding_box()["height"])
                 full = page.screenshot(path=f"/tmp/halo-dark-{width}.png" if native else None)
@@ -49,7 +49,7 @@ def verify(browser, server, width, native):
             with page.expect_response("**/api/desktop-appearance") if native else nullcontext():
                 switch.click()
             expect(page.locator("html")).to_have_attribute("data-theme", "light")
-            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()") == "#f0e8d6"
+            assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()") == "#fcfbf9"
             with page.expect_response("**/api/desktop-appearance") if native else nullcontext():
                 page.get_by_role("button", name="Switch to dark theme").first.click()
             if native:

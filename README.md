@@ -10,7 +10,7 @@ Install the [HALO CLI](docs/HALO_CLI.md) with `npm install -g halo-workbench` an
 
 ## Get started
 
-1. **On the web:** From Home, open [Add models](https://halo-adhyan-25.vercel.app/workbench#models). Use **Model type** to browse local, free cloud, or paid cloud options. To connect a cloud model, choose **Connect a provider** and enter your API key. The hosted site cannot use Ollama installed on your computer.
+1. **On the web:** Start a draft on [Home](https://halo-adhyan-25.vercel.app/) and choose **Continue** to review it in Workbench. The draft stays in this tab and HALO waits for you to send it. To connect a model first, open [Add models](https://halo-adhyan-25.vercel.app/workbench#models). Use **Model type** to browse local, free cloud, or paid cloud options. To connect a cloud model, choose **Connect a provider** and enter your API key. The hosted site cannot use Ollama installed on your computer.
 2. **On Windows:** Download and open `HALO.exe` on Windows 10 or 11 (x64). HALO uses Microsoft WebView2. The EXE does not require a separate Python installation. For local models, open **Add models → Local model fit → Scan this PC**. The scan does not download anything; install Ollama only if you want to run models on your PC. The GitHub EXE is unsigned and may be blocked by Windows Smart App Control; use the web Workbench for cloud models if Windows blocks it.
 3. **Send a first message:** Ask why a Python loop skips the last item, make a study plan, or draft an email. Choose **Smart routing** or one connected model next to the composer. Use **+** beside the message box to attach files, check cost and context, or enter Incognito. On phones, the menu opens your chat list and Workbench controls.
 

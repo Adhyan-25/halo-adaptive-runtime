@@ -30,7 +30,7 @@ def test_native_caption():
         assert desktop.sync_window_caption(window, "light")
         assert desktop.sync_window_caption(window, "dark")  # forced contrast restores defaults
     assert arguments == [
-        (234, 35, 0x00161A1B, 4), (234, 36, 0x00D2E5EE, 4),
+        (234, 35, 0x001B1C1C, 4), (234, 36, 0x00F1F5F6, 4),
         (234, 35, 0xFFFFFFFF, 4), (234, 36, 0xFFFFFFFF, 4),
         (234, 35, 0xFFFFFFFF, 4), (234, 36, 0xFFFFFFFF, 4),
     ]

@@ -48,7 +48,7 @@ def sync_window_caption(window, theme):
         colors = (default, default)
         if theme == "dark" and not _high_contrast_enabled():
             # COLORREF is 0x00BBGGRR; match web/dark-theme.css paper and ink.
-            colors = (0x00161A1B, 0x00D2E5EE)
+            colors = (0x001B1C1C, 0x00F1F5F6)
 
         def apply(values):
             results = []
@@ -180,7 +180,7 @@ def main():
         window = webview.create_window(
             "HALO",
             f"http://127.0.0.1:{DESKTOP_PORT}/",
-            background_color="#f0e8d6",
+            background_color="#fcfbf9",
             text_select=True,
             **window_geometry(),
         )

@@ -250,3 +250,13 @@ The Harness page provides a fixed sample prompt to try outside HALO. Paste its r
 Local Pi checks Ollama model IDs and digests when an image is attached. Only metadata goes into this check. Smart and pinned image runs require local vision and tools, and the adapter validates the selected model again. A chat-ready count does not imply image support. The setup hint suggests an optional download. HALO never downloads weights or switches to a cloud image provider automatically.
 
 The model picker scrolls independently of its footer. Full capability evidence and version identity remain in the accessible description and hover title. The shared theme covers all HTML entry points. Browser fixtures cover missing vision, immediate submission, and picker footer visibility.
+
+## Minimal Home and Workbench
+
+Home opens with a draft composer. Continue transfers up to 4,000 characters through same-tab session storage. Workbench consumes the draft once and waits for Send. The static Pages preview links to hosted Workbench without a cross-origin draft. The optional routing demo runs offline.
+
+Workbench uses one resizable desktop sidebar and the mobile drawer. The shared theme uses neutral surfaces and removes animated backgrounds, zooming cards and the splash screen. KaTeX loads from the local asset path on the first mathematical reply. Escaped formula text remains readable if loading fails. The Windows loopback queue accommodates concurrent asset requests at startup.
+
+Compared with 34b0564, uncompressed HTML plus directly linked CSS and JavaScript dropped from 134,438 to 24,517 bytes on Home and 902,993 to 609,483 bytes in Workbench (LF line endings, excludes images and on-demand resources). This is a size comparison, not a timing benchmark.
+
+Offline verification covered draft handoff and no automatic submission, demo policies, light/dark appearance, sidebar interactions, responsive layouts, pins, and rich replies. Browser fixtures used synthetic responses and the desktop-shaped loopback server. They do not verify a physical WebView2 install or a live provider.

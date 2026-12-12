@@ -2,7 +2,6 @@
   const root = document.documentElement;
   const storageKey = "halo-theme";
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  const lightThemeColor = themeColor?.content || "#eee5d1";
 
   // Browser pages never call the native-only endpoint; the launcher marks its own documents.
   const desktop = root.hasAttribute("data-halo-desktop");
@@ -23,7 +22,7 @@
     if (persist) {
       try { localStorage.setItem(storageKey, selected); } catch { /* Theme still applies for this page. */ }
     }
-    if (themeColor) themeColor.content = selected === "dark" ? "#1b1a16" : lightThemeColor;
+    if (themeColor) themeColor.content = getComputedStyle(root).getPropertyValue("--paper").trim() || themeColor.content;
     document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
       const next = selected === "dark" ? "light" : "dark";
       const label = `Switch to ${next} theme`;
