@@ -52,6 +52,8 @@ ASSETS = {"/": ("index.html", "text/html"), "/workbench": ("workbench.html", "te
           "/effort.html": ("effort.html", "text/html"),
           "/effort.css": ("effort.css", "text/css"),
           "/effort-data.js": ("effort-data.js", "text/javascript"),
+          "/benchmark-data.js": ("benchmark-data.js", "text/javascript"),
+          "/benchmark-explorer.js": ("benchmark-explorer.js", "text/javascript"),
           "/effort.js": ("effort.js", "text/javascript"),
           "/plan-comparison.html": ("plan-comparison.html", "text/html"),
           "/plan-comparison.css": ("plan-comparison.css", "text/css"),

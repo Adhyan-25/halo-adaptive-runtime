@@ -14,6 +14,9 @@
   <script defer src="/theme.js"></script>
   <script defer src="/effort-data.js"></script>
   <script defer src="/effort.js"></script>
+  <script defer src="/benchmark-data.js"></script>
+  <script defer src="/model-catalogue.js"></script>
+  <script defer src="/benchmark-explorer.js"></script>
 </head>
 <body class="effort-page">
   <header class="effort-bar">
@@ -43,6 +46,47 @@
       <noscript><p>Enable JavaScript to browse the bundled evidence. <a href="https://developers.openai.com/api/docs/guides/reasoning">OpenAI reasoning docs</a> and <a href="https://platform.claude.com/docs/en/build-with-claude/effort">Claude effort docs</a> are available without this viewer.</p></noscript>
     </section>
     <p class="effort-foot">Not available means no suitable measurement was included in this snapshot, not zero. Unlisted models and endpoints have unknown support here. Only compare measurements made on the same tasks with the same evaluation setup.</p>
+    <section id="benchmarks" class="effort-panel benchmark-explorer" aria-labelledby="explorer-title">
+      <script type="application/json" id="benchmark-bundle">{"schemaVersion":1,"rows":[]}</script>
+      <header class="model-library-header">
+        <h2 id="explorer-title" class="minimal-title" tabindex="-1">Performance explorer</h2>
+        <a href="https://github.com/Adhyan-25/HALO/blob/main/docs/BENCHMARK_DATA.md">JSON format guide</a>
+      </header>
+      <p>Compare reasoning effort with imported measurements. Works offline without an API key.</p>
+      <div class="benchmark-import">
+        <label class="field" for="benchmark-file"><span class="field-title">Import benchmark JSON</span>
+          <input id="benchmark-file" type="file" accept=".json,application/json">
+        </label>
+        <button id="benchmark-clear" class="text-button" type="button" hidden>Clear import</button>
+      </div>
+      <p id="benchmark-import-status" role="status">No benchmark data loaded. Import a version 1 JSON file to begin.</p>
+      <div id="benchmark-results" hidden>
+        <div class="benchmark-filters">
+          <label class="field"><span class="field-title">Evaluation</span><select id="benchmark-evaluation"></select></label>
+          <label class="field"><span class="field-title">Model</span><select id="benchmark-model"></select></label>
+          <label class="field"><span class="field-title">Effort</span><select id="benchmark-effort"></select></label>
+          <label class="field"><span class="field-title">Performance metric</span><select id="benchmark-performance"></select></label>
+          <label class="field"><span class="field-title">Consumption metric</span><select id="benchmark-consumption"></select></label>
+          <label class="field"><span class="field-title">API cost metric</span><select id="benchmark-cost"></select></label>
+        </div>
+        <p id="benchmark-conditions" class="field-note"></p>
+        <div class="benchmark-chart-grid">
+          <section class="halo-card benchmark-chart"><h2>Performance by effort</h2><div id="benchmark-performance-chart"></div></section>
+          <section class="halo-card benchmark-chart"><h2>Consumption by effort</h2><div id="benchmark-consumption-chart"></div></section>
+          <section class="halo-card benchmark-chart">
+            <h2>Relative API cost</h2>
+            <label class="field"><span class="field-title">Baseline</span><select id="benchmark-baseline"></select></label>
+            <div id="benchmark-heatmap"></div>
+          </section>
+          <section class="halo-card benchmark-chart"><h2>Cost vs performance</h2><div id="benchmark-scatter"></div></section>
+        </div>
+        <section class="benchmark-records" aria-labelledby="benchmark-records-title">
+          <h2 id="benchmark-records-title">Measurements and sources</h2>
+          <p>Only complete, comparable rows appear in charts. Missing data has no inferred value.</p>
+          <div class="table-wrap" id="benchmark-source-table"></div>
+        </section>
+      </div>
+    </section>
   </main>
 </body>
 </html>

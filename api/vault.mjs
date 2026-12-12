@@ -217,7 +217,7 @@ function providerFrom(value) {
 
 function metadata(row) {
   if (!row) return null;
-  const hint = typeof row.masked_hint === "string" && /^[a-f0-9]{4}$/i.test(row.masked_hint) ? row.masked_hint : "••••";
+  const hint = typeof row.masked_hint === "string" && /^[a-z0-9_-]{4}$/i.test(row.masked_hint) ? row.masked_hint : "••••";
   return { provider: row.provider, masked: `••••${hint === "••••" ? "" : hint}`, key_version: Number(row.key_version) };
 }
 

@@ -220,7 +220,19 @@ const HaloCatalogue = (() => {
     return models;
   }
 
-  return { TTL_MS, createCatalogue, normalizeSnapshot, priceState, mergeModels, browseModels, validModelId };
+  let importedBenchmarks = Object.freeze([]);
+  function importBenchmarks(text) {
+    const schema = typeof module === "object" && module.exports
+      ? require("./benchmark-data.js") : HaloBenchmarkData;
+    importedBenchmarks = schema.parseDataset(text);
+    return importedBenchmarks.length;
+  }
+  function benchmarkMetadata({ modelId, modelVersion } = {}) {
+    return importedBenchmarks.filter(row => (!modelId || row.modelId === modelId) &&
+      (!modelVersion || row.modelVersion === modelVersion));
+  }
+
+  return { importBenchmarks, benchmarkMetadata, TTL_MS, createCatalogue, normalizeSnapshot, priceState, mergeModels, browseModels, validModelId };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = HaloCatalogue;

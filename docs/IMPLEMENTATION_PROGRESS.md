@@ -4,6 +4,10 @@
 
 **Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
+### Recovered worktree changes
+
+The reasoning effort page now imports local [benchmark JSON](BENCHMARK_DATA.md) for session-only comparisons. Routing ignores imported data. The provider hint migration expands the four-character constraint to include letters, digits, underscores and hyphens. Existing databases require the migration before those new suffixes can be saved.
+
 ### Local Pi execution
 
 Windows Workbench accepts `/agent PROMPT` and the CLI accepts `halo run --agent "PROMPT"`. Both opt into fresh local-only Pi stages. The hosted Workbench rejects the command before dispatch. The source Workbench uses the existing Pi preview flag. CLI package staging includes Pi, with npm publication still pending.

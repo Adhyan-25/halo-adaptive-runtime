@@ -1,3 +1,56 @@
+.benchmark-explorer > p, .benchmark-records > p { color: var(--muted); }
+.benchmark-import { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.benchmark-import .field { margin: 0; }
+.benchmark-import input { max-width: 100%; }
+.benchmark-filters, .benchmark-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+.benchmark-filters select { text-overflow: ellipsis; }
+.benchmark-chart {
+  min-width: 0;
+  padding: clamp(.8rem, 2vw, 1.35rem);
+  background: var(--paper-input);
+  border: 1px solid var(--line-soft);
+}
+.benchmark-chart h2, .benchmark-records h2 {
+  margin: 0 0 .75rem;
+  font: 600 1.2rem/1.3 var(--display);
+}
+.benchmark-chart p, .benchmark-records p { color: var(--muted); font-size: .9rem; }
+.benchmark-records { margin-top: 2rem; }
+.benchmark-records td { overflow-wrap: anywhere; }
+.benchmark-records td p { margin: .25rem 0 0; }
+.benchmark-records td a { color: var(--rust); text-decoration: underline; }
+#benchmark-source-table { max-height: 28rem; overflow: auto; }
+.benchmark-plot { overflow-x: auto; }
+.benchmark-plot svg { width: 100%; min-width: 390px; display: block; overflow: visible; }
+.benchmark-plot text { fill: var(--muted); font: 13px var(--sans); }
+.benchmark-gridline { stroke: var(--line-soft); }
+.benchmark-series { fill: var(--series-color); stroke: var(--series-color); stroke-width: 2; }
+.benchmark-dot { fill: var(--rust); }
+.series-0 { --series-color: var(--rust); }
+.series-1 { --series-color: var(--pass); }
+.series-2 { --series-color: #6681aa; }
+.series-3 { --series-color: var(--fail); }
+.series-4 { --series-color: #9676b1; }
+.series-5 { --series-color: #438686; }
+.benchmark-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  list-style: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.benchmark-legend li { overflow-wrap: anywhere; }
+.benchmark-legend li::before { content: "●"; color: var(--series-color); margin-inline-end: .4rem; }
+#benchmark-heatmap td[data-cost="lower"] { background: var(--pass-bg); color: var(--pass); }
+#benchmark-heatmap td[data-cost="equal"] { background: var(--paper-band); color: var(--ink); }
+#benchmark-heatmap td[data-cost="higher"] { background: var(--fail-bg); color: var(--fail); }
+
 .effort-page { min-height: 100vh; }
 .effort-bar, .effort-shell { width: min(70rem, calc(100% - 2rem)); margin-inline: auto; }
 .effort-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.3rem; padding-block: .9rem; border-bottom: 1px solid var(--line); }
