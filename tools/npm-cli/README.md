@@ -1,6 +1,6 @@
 # HALO CLI
 
-Install with Node.js 22 or later, then open the quick start:
+Install with Node.js 22.19 or later, then open the quick start:
 
 ```powershell
 npm install -g halo-workbench; if ($LASTEXITCODE -eq 0) { halo help }
@@ -11,6 +11,8 @@ Run `halo` or `halo help` to see the quick start and local models. HALO starts O
 ```sh
 halo run "Draft a weekly study plan"
 ```
+
+For local calculator access with a tool-capable Ollama model, run `halo run --agent --smart "Use the calculator to multiply 12 by 18"`. Use `--model ollama:MODEL_TAG` instead of `--smart` to pin a model. Agent mode takes a plain prompt and cannot access files, shells, browsers or cloud models.
 
 For cloud models, add `--hosted --allow-cloud PROVIDER:MODEL` to use HALO's hosted relay with your own key. The CLI reads the provider's key from the environment or prompts without echoing it. For approved project roots, use a local HALO server. If you use [HALO Desktop](https://github.com/Adhyan-25/HALO/releases) as your relay, use port 18765:
 

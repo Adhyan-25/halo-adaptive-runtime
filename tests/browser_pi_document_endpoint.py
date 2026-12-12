@@ -4,11 +4,23 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
+import subprocess
 from threading import Thread
 from unittest.mock import patch
 
 import app
+import pi_document
 from playwright.sync_api import expect, sync_playwright
+
+
+def wait_for(page, condition):
+    end = time.monotonic() + 25
+    while time.monotonic() < end:
+        if page.evaluate(condition):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError(condition)
 
 
 class Daemon(BaseHTTPRequestHandler):
@@ -28,13 +40,18 @@ class Daemon(BaseHTTPRequestHandler):
         body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path=="/api/show":
             assert body["model"]=="fixture:latest"
-            return self.answer({"capabilities":["tools"]})
+            return self.answer({"capabilities":["tools"],"model_info":{}})
         assert self.path=="/api/chat"
         assert body["model"]=="fixture:latest"
         history=body["messages"]
         assert history[0]["role"]=="system"
         assert all("old ordinary chat" not in msg["content"] for msg in history)
-        if history[-1]["role"]=="tool":
+        if body["tools"][0]["function"]["name"]=="calculate":
+            if history[-1]["role"]=="tool":
+                assert "42" in history[-1]["content"]
+                return self.answer({"model":"fixture:latest","done":True,"message":{"role":"assistant","content":"42"}})
+            name,args="calculate",{"operation":"multiply","a":6,"b":7}
+        elif history[-1]["role"]=="tool":
             assert history[-1]["content"]=="# Draf"
             name,args="propose_document_edit",{"text":"# Draft"}
         else:
@@ -45,11 +62,22 @@ class Daemon(BaseHTTPRequestHandler):
 
 
 if __name__=="__main__":
-    config={"local_model":"fixture:latest","local_models":["fixture:latest"],"local_model_versions":{}}
+    # Redirect only the test sidecar to an ephemeral fixture port, leaving installed Ollama untouched.
+    run_process = subprocess.run
+    def fixture_process(command, **kwargs):
+        preload = Path(folder) / "fixture.mjs"
+        preload.write_text(
+            'const send = globalThis.fetch; globalThis.fetch = (url, init) => {'
+            'if (new URL(url).origin !== "http://127.0.0.1:11434") throw new Error();'
+            f'return send("http://127.0.0.1:{stub.server_port}" + new URL(url).pathname, init);'
+            '};', encoding="utf-8")
+        return run_process([command[0], "--import", preload.as_uri(), *command[1:]], **kwargs)
+
+    config={"local_model":"fixture:latest","local_models":["fixture:latest"],"local_model_versions":{"fixture:latest":"sha256:"+"a"*64}}
     with tempfile.TemporaryDirectory() as folder, patch.object(app,"DATA",Path(folder)), \
          patch.object(app,"settings",return_value=config), patch.object(app,"discover_local_model"), \
          patch.object(app.Handler,"log_message"), patch.dict(os.environ,{"HALO_PI_DOCUMENT_PREVIEW":"1"}), \
-         ThreadingHTTPServer(("127.0.0.1",11434),Daemon) as stub, app.create_server(0) as main, sync_playwright() as pw:
+         ThreadingHTTPServer(("127.0.0.1",0),Daemon) as stub, patch.object(pi_document.subprocess,"run",fixture_process), app.create_server(0) as main, sync_playwright() as pw:
         for s in (stub,main):
             Thread(target=s.serve_forever,daemon=True).start()
         browser=pw.chromium.launch(executable_path=os.getenv("HALO_TEST_CHROMIUM"))
@@ -58,7 +86,7 @@ if __name__=="__main__":
             origin=f"http://127.0.0.1:{main.server_port}"
             page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
             page.goto(origin+"/workbench")
-            page.wait_for_function("runtimeInfo.pi_document_preview===true && historyBackendReady")
+            wait_for(page, "runtimeInfo.pi_document_preview===true && historyBackendReady")
             page.evaluate("pickComposerRoute('ollama:fixture:latest')")
             page.locator("#attach-document-file").set_input_files(
                 {"name":"notes.md","mimeType":"text/markdown","buffer":b"# Draf"})
@@ -74,6 +102,20 @@ if __name__=="__main__":
             assert page.evaluate("runs.length")==0
             page.close()
             print(f"PASS {width}px: browser -> Python -> Pi -> native loopback tool round-trip -> edited copy")
+        page=browser.new_page()
+        page.route("**/*",lambda route:route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
+        page.goto(origin+"/workbench")
+        wait_for(page, "runtimeInfo.pi_agent===true && historyBackendReady")
+        page.evaluate("pickComposerRoute('ollama:fixture:latest')")
+        page.locator("#goal").fill("/agent Calculate 6 times 7")
+        page.evaluate("openPreflight()")
+        assert "two calculator calls" in page.locator("#preflight-content").inner_text()
+        page.evaluate("document.querySelector('#preflight').close()")
+        page.locator("#run-button").click()
+        wait_for(page, "!busy && selectedRun?.result==='42'")
+        assert page.evaluate("selectedRun.steps[0].agent.toolCalls===1 && selectedRun.steps[0].agent.modelCalls===2")
+        assert page.evaluate("selectedRun.goal.startsWith('/agent ') && chatTurns.at(-1).goal===selectedRun.goal")
+        print("PASS desktop /agent -> real Pi -> synthetic calculator round trip")
         browser.close()
         for s in (stub,main):
             s.shutdown()

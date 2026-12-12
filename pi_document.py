@@ -1,4 +1,4 @@
-"""Local bridge for reviewing one unsaved Pi document edit."""
+"""Local bridge for isolated Pi document edits and calculator stages."""
 import json
 import os
 from pathlib import Path
@@ -43,13 +43,13 @@ def _valid_text(value, limit):
             and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", value))
 
 
-def _run(payload):
+def _run(payload, script=SCRIPT):
     node = _node_executable()
     if not node:
         raise EditError("The Pi document preview is not configured.")
     env = {name: os.environ[name] for name in ("SystemRoot", "WINDIR", "TEMP", "TMP") if name in os.environ}
     try:
-        result = subprocess.run([node, str(SCRIPT)], cwd=ROOT, env=env, check=True, timeout=140,
+        result = subprocess.run([node, str(script)], cwd=ROOT, env=env, check=True, timeout=140,
                                 input=json.dumps(payload).encode("utf-8"), capture_output=True,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return json.loads(result.stdout)
@@ -83,3 +83,19 @@ def edit(body, *, runner=None):
             or proposed.get("saved") is not False or not _valid_text(proposed.get("after"),2400)):
         raise EditError("The selected model did not return an edit. The original was not changed.")
     return {"text": proposed["after"], **({"method": "guided-local"} if result.get("method") == "guided-local" else {})}
+
+
+def agent_stage(body):
+    if (not isinstance(body, dict) or set(body) != {"modelId", "prompt", "maxTokens", "expectedDigest"}
+            or not _valid_text(body.get("modelId"), 120) or not _valid_text(body.get("prompt"), 16384)
+            or type(body.get("maxTokens")) is not int or not 1 <= body["maxTokens"] <= 8192
+            or not isinstance(body.get("expectedDigest"), str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", body["expectedDigest"])):
+        raise EditError("Invalid local agent request.")
+    try:
+        result = _run(body, ROOT / "run-agent.mjs")
+    except EditError:
+        raise EditError("Local Pi execution failed or timed out.") from None
+    if not isinstance(result, dict) or not isinstance(result.get("agent"), dict):
+        raise EditError("Pi needs an installed local model with native tools support and a stable model version.")
+    return result

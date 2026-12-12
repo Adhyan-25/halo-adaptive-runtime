@@ -66,6 +66,9 @@ def check(browser, host, width):
     page.get_by_role("button", name="Favorite Gemini 2.5 Pro", exact=True).press("Enter")
     choose("ollama:fixture:latest")
     assert page.locator("#primary-label").inner_text() == "fixture:latest"
+    page.locator("#goal").fill("/agent Local only")
+    page.locator("#run-button").click()
+    assert page.evaluate("calls.length===0 && !busy")
     # A pinned model is a plain answer even if default advanced strategy is planned.
     page.evaluate("document.querySelector('#task-strategy').value='planned'")
     send("Private local fixture")
@@ -79,6 +82,10 @@ def check(browser, host, width):
     assert page.evaluate("chatTurns[0]?.goal === 'Private local fixture' && chatTurns[1]?.goal === 'Who are you?'")
     assert "Gemini 2.5 Pro" in page.locator("#primary-label").inner_text()
     assert page.evaluate("selectedSlots.primary") == "ollama:fixture:latest"
+    page.evaluate("runtimeInfo.pi_agent = true")
+    page.locator("#goal").fill("/agent Cloud pin must stay blocked")
+    page.locator("#run-button").click()
+    assert page.evaluate("calls.length===2 && !busy")
     assert changes.count() == 0  # Selection alone is not a transcript event.
     send("Separate cloud question")
     cloud_notice = "Model changed from fixture:latest to Gemini 2.5 Pro."

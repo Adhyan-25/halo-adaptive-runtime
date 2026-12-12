@@ -1,8 +1,8 @@
 # HALO Pi harness preview
 
-This developer-only preview uses [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) for the model and tool loop. Dependencies are pinned to 1.9.0. Pi's MIT license applies to Pi; this does not change HALO's licensing. [PI-LICENSE](PI-LICENSE) is copied from [Pi’s v1.9.0 source](https://github.com/earendil-works/pi/blob/1a6ac0bd5f435e21e35f1f9314ac24765664820d/LICENSE) because some npm tarballs omit it.
+HALO uses [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) for the model and tool loop. Dependencies are pinned to 1.9.0. Pi's MIT license applies to Pi; this does not change HALO's licensing. [PI-LICENSE](PI-LICENSE) is copied from [Pi’s v1.9.0 source](https://github.com/earendil-works/pi/blob/1a6ac0bd5f435e21e35f1f9314ac24765664820d/LICENSE) because some npm tarballs omit it.
 
-HALO supplies a model/transport interface, an allowlist of approved excerpts and a small tool registry. The Pi loop pairs each tool call with its result. The only registered tools read an explicitly approved excerpt by ID or return a unified diff for review. The model cannot create an approval, apply edits, run shell commands or access arbitrary project files. HALO caps model calls, context bytes, tool calls and proposal size. The preview does not load Pi's normal CLI configuration, built-in tools, skills, extensions or account credentials.
+HALO supplies a model/transport interface, an allowlist of approved excerpts and a small tool registry. The Pi loop pairs each tool call with its result. The document and patch preview tools read an explicitly approved excerpt by ID or return a unified diff for review. The model cannot create an approval, apply edits, run shell commands or access arbitrary project files. HALO caps model calls, context bytes, tool calls and proposal size. The preview does not load Pi's normal CLI configuration, built-in tools, skills, extensions or account credentials.
 
 The offline fixture demonstrates this path:
 
@@ -18,6 +18,10 @@ npm test
 ```
 
 The full offline approval fixture also needs POSIX, Git and Python 3.10+. This fixture is separate from the opt-in document editor below. General model handoffs and a sandboxed named-test runner are not included. No credentials, provider calls, or production setup are needed for these tests.
+
+## Local calculator agent
+
+In a source checkout with dependencies installed, run `node tools/halo-cli.cjs run --agent --smart "Use the calculator to add 23 and 19"` from the repository root. Desktop accepts `/agent` before a plain prompt. The [CLI guide](../../docs/HALO_CLI.md#local-pi-agent) explains model selection and limits. The shared router passes one stage at a time to `agent.mjs`. Each Pi session starts with a single calculator tool. No original document tools are available. The Desktop bridge passes only a prompt, model tag, expected digest and token limit. Exact local identity and native tool declaration are checked before generation. Only an executed calculation increments the tool count.
 
 ## Opt-in document-edit Workbench
 
@@ -39,7 +43,7 @@ The **Build private Windows Pi preview** workflow checks the same bundled runtim
 
 Verification:
 - `npm test --prefix tools/pi-harness` exercises the actual Pi agent and wire fixtures for Ollama and Gemini, including the same attached Markdown edit.
-- `PYTHONPATH=. python tests/browser_pi_document_endpoint.py` checks the complete Workbench → Python → Pi process → simulated Ollama → edited download path. Use this only when the test machine's port 11434 is free; do not stop a real Ollama instance for this test.
+- `PYTHONPATH=. python tests/browser_pi_document_endpoint.py` checks the complete Workbench → Python → Pi process → simulated Ollama → edited download path. The test sidecar also runs a calculator stage against a fixture on an ephemeral port. It leaves the installed Ollama service alone.
 - No live Gemini API call is made by the tests.
 
 ### Guided local edit for Qwen3 4B

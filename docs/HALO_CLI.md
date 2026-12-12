@@ -16,6 +16,19 @@ In an interactive Smart run, type `/model` to list eligible models, `/model PROV
 
 In the Windows CLI ZIP and source CLI, Smart can retry an interrupted step of a multi-step plan on another eligible model when it detects an output, context or rate limit. It keeps completed work and discards the unfinished draft. A pinned model stays pinned. Your cloud approvals and budget still apply. Unknown usage blocks more cloud requests, and OpenRouter throttling stops the run.
 
+## Local Pi agent
+
+Use the Windows CLI ZIP or a source checkout with Node 22.19+ and `npm ci --prefix tools/pi-harness --ignore-scripts`. The npm release is pending. Choose an installed Ollama model that reports native tool support.
+
+```sh
+halo run --agent --smart "Calculate 18 times 24 and explain the result"
+halo run --agent --model ollama:MODEL_TAG "Use the calculator to divide 144 by 12"
+```
+
+Replace `ollama:MODEL_TAG` with an exact ID from `halo models`. On Windows, run `.\halo.cmd` from the extracted folder in place of `halo`. Omit the mode to choose interactively. In Smart mode, `/model` changes upcoming stages. Each stage attempt can make up to three local model calls and two calculator calls in two minutes. The trace shows actual counts for returned stages. A text answer can have zero tool calls. Use `--json` to inspect `steps[].agent`.
+
+Agent mode is for plain prompts. It rejects cloud models, saved connections, relay ports and source options. It cannot open files, write changes, run a shell or browse. Smart shares completed text handoffs between stages, never a live Pi session.
+
 ## Run a task
 
 With Node 22 or later, install with `npm install -g halo-workbench`. HALO starts an installed Ollama and lists local models when you run `halo` or `halo models`. If you have no models yet, choose and install one in Ollama. From a source checkout, you can use `node tools/halo-cli.cjs run` in place of `halo run`.

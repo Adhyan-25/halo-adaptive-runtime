@@ -24,6 +24,17 @@ class PiDocumentTests(unittest.TestCase):
         with self.assertRaises(pi_document.EditError):
             pi_document.edit(body,runner=runner)
 
+    def test_agent_accepts_only_a_versioned_stage(self):
+        from unittest.mock import patch
+        stage = dict(modelId="fixture:latest", expectedDigest="sha256:"+"a"*64, prompt="Compute", maxTokens=200)
+        with patch.object(pi_document, "_run", return_value={"text":"42","agent":{"modelCalls":2,"toolCalls":1}}) as runner:
+            for change in ({"expectedDigest":""},{"maxTokens":False},{"api_key":"fixture"},{"provider":"gemini"}):
+                with self.assertRaises(pi_document.EditError):
+                    pi_document.agent_stage({**stage, **change})
+            runner.assert_not_called()
+            self.assertEqual(pi_document.agent_stage(stage)["text"],"42")
+            runner.assert_called_once_with(stage, pi_document.ROOT / "run-agent.mjs")
+
     def test_frozen_preview_never_falls_back_to_an_installed_node(self):
         from pathlib import Path
         import tempfile

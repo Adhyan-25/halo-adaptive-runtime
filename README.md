@@ -61,6 +61,8 @@ Choose a supported local Ollama model, attach one text or Markdown file (up to 2
 
 ## Roadmap: CLI smart router and coding plugins
 
+On Windows Desktop, try `/agent Use the calculator to multiply 18 by 24` in a plain chat. In the [Windows CLI ZIP](https://github.com/Adhyan-25/HALO/releases/latest), use `.\halo.cmd run --agent --smart "Calculate 18 times 24"`. These opt-in Pi runs use installed local Ollama models that report native tools support. The trace shows actual calculator calls. No shell, file or browser tools are available in this mode. Hosted chat and the published npm version do not run this agent.
+
 Run `halo run "Draft a weekly study plan"` and choose Smart routing or a model. Add `--smart` or `--model PROVIDER:MODEL` to skip the menu. Use `/model` in an interactive Smart run to change upcoming stages. Excerpts and citations apply only when you opt into project sources. See the [CLI guide](docs/HALO_CLI.md) and the [routing milestones](docs/HALO_FEATURE_ROADMAP.md#smart-routing-milestones). Codex and Claude Code integrations remain planned.
 
 [Broader feature roadmap](docs/HALO_FEATURE_ROADMAP.md)

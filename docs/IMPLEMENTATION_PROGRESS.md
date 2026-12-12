@@ -4,6 +4,14 @@
 
 **Product direction:** HALO is an everyday AI assistant with direct local or cloud chat, Smart routing and visible model choices. Coding help, learning, writing and everyday questions are primary; attachments, usage controls and developer diagnostics are optional. The Windows document editor is not a general repo-editing agent.
 
+### Local Pi execution
+
+Windows Workbench accepts `/agent PROMPT` and the CLI accepts `halo run --agent "PROMPT"`. Both opt into fresh local-only Pi stages. The hosted Workbench rejects the command before dispatch. The source Workbench uses the existing Pi preview flag. CLI package staging includes Pi, with npm publication still pending.
+
+The [shared router](../web/general-workflow.js) owns direct pins, Smart selection, step dependencies, validation, assessment and continuation. [Pi](../tools/pi-harness/agent.mjs) owns a fresh tool loop per stage attempt. The only registered tool performs basic arithmetic. The loop has a 120-second deadline, a 16 KiB prompt cap, 32 KiB serialized message cap, three model calls and two calculations per attempt. The router's 36-attempt ceiling still applies across a run. Only the completed handoff can reach a dependent stage. No tool transcript, file access, shell, browser, cloud fallback or autonomous approvals are available. The existing document review flow is separate.
+
+Offline fixtures exercise native tool results, digest drift, limits, cancellation, direct and Smart runs, and switching models after an interrupted dependency. The browser endpoint fixture checks the local Python bridge and the real Pi process against a simulated Ollama service. Live model reliability, physical Windows/WebView2 use and npm distribution remain unverified.
+
 ### Smart routing CLI
 
 Plain CLI tasks connect directly to local Ollama on loopback and start the installed service when the port is closed. Interactive runs ask the user to choose Smart routing or an eligible model. Scripts select a mode explicitly, and `halo help` lists commands and local models. With `--hosted`, approved cloud recipients can use a provider key from the environment or a hidden, run-only terminal prompt through the hosted relay. Approved project roots continue to use the local HALO relay. The npm package bundles the same CLI and shared router as the Windows CLI ZIP.
@@ -58,7 +66,7 @@ The model picker and Harness readiness view use the shared registry in `web/harn
 - Workbench and shared UI: [web/workbench.html](../web/workbench.html), [web/app.js](../web/app.js), [web/general-workflow.js](../web/general-workflow.js). Local server/provider transport: [app.py](../app.py), [providers.py](../providers.py). Hosted relay: [api/relay.mjs](../api/relay.mjs). Check the relevant counterparts before changing an API, provider or privacy boundary.
 - Python 3.10+, Node 22, and Git: install locked deps with `npm ci --ignore-scripts`, stage the browser PDF worker with `npm run stage:pdf`, and run `python app.py --port 8765`. Use the optional `RELAY_DATA_DIR` setting and a separate browser profile for isolated fixtures. No provider secrets are needed to start the UI or run synthetic tests. See [README run/build instructions](../README.md#run-or-build-from-source).
 - Core QA: from the root run `python -m unittest discover -s tests -p 'test_*.py'` and `node --test tests/*.test.cjs`. For browser suites use `python -m pip install playwright` and `python -m playwright install chromium` in a virtual environment. If a fixture assumes the repository root or a free port, follow its docstring; do not stop a real service for a test.
-- Pi tests: `npm ci --prefix tools/pi-harness --ignore-scripts`, then `npm test --prefix tools/pi-harness`. The optional full endpoint test binds a local Ollama fixture; run it only in a disposable environment where port 11434 is clear. The production [Windows workflow](../.github/workflows/desktop.yml) packages the Pi runtime; a basic local build and a published release are not interchangeable.
+- Pi tests: `npm ci --prefix tools/pi-harness --ignore-scripts`, then `npm test --prefix tools/pi-harness`. The optional full endpoint test redirects the test sidecar to an ephemeral local fixture port. The production [Windows workflow](../.github/workflows/desktop.yml) packages the Pi runtime; a basic local build and a published release are not interchangeable.
 - Start owner-directed work from current `main`, run the affected local/browser checks, and report the tested commit and any limitations. Commit and push focused changes directly to `main`; use a feature branch or PR only when the owner requests one. [CLAUDE.md](../CLAUDE.md) is the Claude Code entrypoint; credentials and a user's Claude sessions are not carried by Git.
 
 ### Next actions and owners

@@ -75,7 +75,7 @@ jobs:
         run: |
           npm ci --prefix tools/pi-harness --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --test tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
+          node --test tools/pi-harness/agent.test.mjs tools/pi-harness/cli-agent.test.mjs tools/pi-harness/document-edit.test.mjs tools/pi-harness/ollama.test.mjs tools/pi-harness/gemini.test.mjs
       - name: Package HALO
         env:
           HALO_BUILD_PI_PREVIEW: '1'
@@ -84,9 +84,10 @@ jobs:
         run: |
           $archive = pyi-archive_viewer --list dist/HALO.exe | Out-String
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($part in @('node.exe','edit-document.mjs','pi-agent-core')) {
+          foreach ($part in @('node.exe','edit-document.mjs','run-agent.mjs','pi-agent-core')) {
             if (!$archive.Contains($part)) { throw "Document runtime is missing $part" }
           }
+          if ($archive -notmatch 'pi-harness[\\/]+agent[.]mjs') { throw 'Pi stage module missing' }
           $notices = Get-Content -Raw dist/Third-Party-Notices.txt
           if (!$notices.Contains('Node.js runtime') -or !$notices.Contains('pi-agent-core')) {
             throw 'Document runtime licensing notices are incomplete'
@@ -97,13 +98,19 @@ jobs:
           $cli = New-Item -ItemType Directory build/cli
           New-Item -ItemType Directory "$cli/tools", "$cli/web"
           Copy-Item tools/halo-cli.cjs "$cli/tools"
+          $pi = New-Item -ItemType Directory "$cli/tools/pi-harness"
+          Copy-Item tools/pi-harness/agent.mjs,tools/pi-harness/ollama.mjs,tools/pi-harness/preview.mjs,tools/pi-harness/PI-LICENSE $pi
+          Copy-Item -Recurse tools/pi-harness/node_modules $pi
           Copy-Item tools/halo.cmd $cli
           Copy-Item web/general-workflow.js,web/routing-preferences.js "$cli/web"
           Copy-Item (Get-Command node.exe).Source "$cli/node.exe"
           Copy-Item dist/Third-Party-Notices.txt,docs/HALO_CLI.md $cli
           & "$cli/halo.cmd" --help
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Compress-Archive -Path "$cli/*" -DestinationPath dist/HALO-CLI-Windows-x64.zip
+          & "$cli/node.exe" --input-type=module -e "import './build/cli/tools/pi-harness/agent.mjs'"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          tar.exe -a -cf dist/HALO-CLI-Windows-x64.zip -C $cli .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash dist/HALO-CLI-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           Add-Content dist/SHA256SUMS.txt "$hash  HALO-CLI-Windows-x64.zip" -Encoding utf8
       - name: Upload desktop package

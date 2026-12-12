@@ -48,7 +48,7 @@ function serialize(context) {
   return messages;
 }
 
-export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
+export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, expectedDigest, validateToolCall}={}) {
   if (typeof modelId!=="string" || modelId.length>120 ||
       !/^(?:[\w.-]+\/)?[\w.-]+:[\w.-]+$/.test(modelId) || cloudAka.test(modelId)) {
     throw new TypeError("Choose an exact local Ollama model tag; cloud models are unavailable in this bridge.");
@@ -64,19 +64,27 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
     return readBoundedJson(response,max);
   }
 
+  const normalizeDigest = value => typeof value==="string" && /^[a-f\d]{64}$/i.test(value.replace(/^sha256:/i,""))
+    ? value.replace(/^sha256:/i,"").toLowerCase() : null;
+  const pinnedDigest = expectedDigest === undefined ? null : normalizeDigest(expectedDigest);
+  if (expectedDigest !== undefined && !pinnedDigest) throw new TypeError("Invalid expected Ollama digest.");
   async function installedDigest(signal) {
     const inventory = await request("/api/tags",undefined,signal);
-    const matches = inventory.models?.filter(row=>(row?.name || row?.model)===modelId);
-    const entry = matches?.length===1 && matches[0];
-    const value = typeof entry?.digest==="string" && entry.digest.replace(/^sha256:/,"").toLowerCase();
+    const candidates = inventory.models?.filter(row=>row?.name===modelId || row?.model===modelId);
+    const entry = candidates?.length===1 && candidates[0] &&
+      (!candidates[0].name || candidates[0].name===modelId) &&
+      (!candidates[0].model || candidates[0].model===modelId) ? candidates[0] : null;
+    const value = normalizeDigest(entry?.digest);
     if (!value || !/^[a-f\d]{64}$/.test(value) || !Number.isSafeInteger(entry.size) || entry.size<1 || remoteHint(entry)) {
       throw new Error("Ollama model is not verified locally.");
     }
+    if (pinnedDigest && value!==pinnedDigest) throw new Error("Ollama model digest changed.");
     return value;
   }
-  const digest=await installedDigest();
-  const metadata=await request("/api/show",{model:modelId,verbose:false});
-  if (remoteHint(metadata) || !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools")) {
+  const digest=await installedDigest(signal);
+  const metadata=await request("/api/show",{model:modelId,verbose:false},signal);
+  if ((pinnedDigest && !metadata.model_info) || remoteHint(metadata) ||
+      !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools")) {
     throw new Error("This installed model does not report local tool support.");
   }
   const model={id:modelId,name:modelId,api:"openai-completions",provider:"ollama",baseUrl:endpoint,
@@ -105,10 +113,15 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
       throw new Error("The model did not produce an edited copy.");
     return {status:"document-edit-ready",documentEdit:{name,before,after:result.text,saved:false},method:"guided-local"};
   }
-  return {model,guidedEdit,streamFn:async (selected,context,{signal,maxTokens}={})=>{
-    if (selected.id!==modelId || selected.provider!=="ollama" || await installedDigest(signal)!==digest) {
+  const verifyDigest = async (activeSignal=signal) => {
+    if (await installedDigest(activeSignal)!==digest) throw new Error("Local model selection changed.");
+  };
+  return {model,guidedEdit,verifyDigest,streamFn:async (selected,context,{signal:callSignal,maxTokens}={})=>{
+    const activeSignal=callSignal || signal;
+    if (selected.id!==modelId || selected.provider!=="ollama") {
       throw new Error("Local model selection changed.");
     }
+    await verifyDigest(activeSignal);
     const available=getCurrentTools(context.messages);
     const phasedDocument = available.some(tool=>tool.name==="propose_document_edit");
     const readFinished = phasedDocument && context.messages.some(item=>
@@ -121,7 +134,8 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
       options:{num_ctx:4096,num_predict:Math.min(Number.isInteger(maxTokens)&&maxTokens>0 ? maxTokens : 900,900)},
     };
     if (/^qwen3(?:[.:/]|$)/i.test(modelId)) payload.think=phasedDocument;
-    const out=await request("/api/chat",payload,signal,256*1024);
+    const out=await request("/api/chat",payload,activeSignal,256*1024);
+    await verifyDigest(activeSignal);
     const row=out.message;
     if (out.model!==modelId || out.done!==true || row?.role!=="assistant" ||
         typeof row.content!=="string" || row.content.length>16000 ||
@@ -129,13 +143,14 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch}={}) {
       throw new Error("Unexpected local model response.");
     }
     const content=row.content ? [{type:"text",text:row.content}] : [];
-    for (const {function:fn} of row.tool_calls || []) {
+    for (const {function:fn} of (out.done_reason==="length" ? [] : row.tool_calls || [])) {
       if (typeof fn?.name!=="string" || !/^[\w-]{1,64}$/.test(fn.name) ||
-          (phasedDocument && !tools.some(tool=>tool.name===fn.name)) || !fn.arguments ||
+          !tools.some(tool=>tool.name===fn.name) || !fn.arguments ||
           typeof fn.arguments!=="object" || Array.isArray(fn.arguments) ||
           Buffer.byteLength(JSON.stringify(fn.arguments),"utf8")>13000) {
         throw new Error("The model returned an invalid tool call.");
       }
+      if (validateToolCall) validateToolCall(fn.name,fn.arguments);
       content.push({type:"toolCall",id:"ollama-"+ ++sequence,name:fn.name,arguments:fn.arguments});
     }
     const input=tokens(out.prompt_eval_count), output=tokens(out.eval_count);

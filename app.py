@@ -183,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {
                 "runtime": "local",
                 "pi_document_preview": pi_document.available(),
+                "pi_agent": pi_document.available() and all((pi_document.ROOT / name).is_file() for name in ("run-agent.mjs", "agent.mjs")),
                 "pi_document_cloud": pi_document.available() and pi_document.cloud_editing_enabled(),
                 "desktop": bool(getattr(self.server, "desktop", False)),
                 "desktop_updates": getattr(self.server, "updater", None) is not None,
@@ -302,25 +303,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request():
             return
-        if self.path == "/api/pi-document-edit":
+        if self.path in ("/api/pi-document-edit", "/api/pi-agent"):
+            agent = self.path == "/api/pi-agent"
             if not pi_document.available():
-                return self.respond(404, {"error": "Pi document editing is not enabled."})
+                return self.respond(404, {"error": "Pi execution is not enabled." if agent else "Pi document editing is not enabled."})
             if (self.headers.get("Origin") != "http://" + self.headers.get("Host", "")
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
-                return self.respond(403, {"error": "Open Workbench to edit a document."})
+                return self.respond(403, {"error": "Open Workbench to use Pi." if agent else "Open Workbench to edit a document."})
             try:
-                payload = self._read_json(18000)
+                payload = self._read_json(100000 if agent else 18000)
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "Another HALO task is running."})
                 try:
-                    result = pi_document.edit(payload)
+                    result = pi_document.agent_stage(payload) if agent else pi_document.edit(payload)
                 finally:
                     RUN_LOCK.release()
                 return self.respond(200, result)
             except pi_document.EditError as exc:
                 return self.respond(400, {"error": str(exc)})
             except (ValueError, UnicodeError, TypeError):
-                return self.respond(400, {"error": "Invalid document edit."})
+                return self.respond(400, {"error": "Invalid Pi request." if agent else "Invalid document edit."})
         if self.path == "/api/desktop-appearance":
             appearance = getattr(self.server, "desktop_appearance", None)
             if not getattr(self.server, "desktop", False) or appearance is None:

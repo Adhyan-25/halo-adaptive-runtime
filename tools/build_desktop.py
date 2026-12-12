@@ -72,7 +72,7 @@ def pi_preview_args():
         raise SystemExit("Cannot bundle Node without its distribution license.")
     args = ["--add-binary", f"{node};tools/pi-harness",
             "--add-data", f"{modules};tools/pi-harness/node_modules"]
-    for filename in ("edit-document.mjs", "preview.mjs", "ollama.mjs", "gemini.mjs"):
+    for filename in ("edit-document.mjs", "run-agent.mjs", "agent.mjs", "preview.mjs", "ollama.mjs", "gemini.mjs"):
         args.extend(("--add-data", f"{source / filename};tools/pi-harness"))
     pi_license = source / "PI-LICENSE"
     if not pi_license.is_file():

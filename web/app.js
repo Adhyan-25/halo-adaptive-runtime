@@ -3184,6 +3184,21 @@ async function runWorkbenchImage(attachment, compare) {
   }
 }
 
+const isAgentPrompt = value => /^\/agent(?:\s|$)/i.test(value.trim());
+const localAgentModel = m => m.provider === "ollama" && !m.isCloud && m.verifiedVersion;
+
+async function callPiStage(entry, prompt, maxTokens) {
+  if (entry.provider !== "ollama" || entry.isCloud || !entry.verifiedVersion)
+    throw new Error("Pi needs a versioned local Ollama model.");
+  const response = await fetch("/api/pi-agent", {
+    method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({modelId:entry.model,expectedDigest:entry.verifiedVersion,prompt,maxTokens}),
+    signal:AbortSignal.timeout(145000)
+  });
+  if (!response.ok) throw new Error("Local Pi stage failed. Check installed model tools support and refresh your models.");
+  return response.json();
+}
+
 async function runExecution(compare) {
   if (workbenchDocumentsLoading) {
     showNotice("Wait for the attachments to finish loading. Nothing was sent.");
@@ -3201,6 +3216,12 @@ async function runExecution(compare) {
   if (HaloUpdates.isInstalling()) { showNotice("HALO is updating. You can start a new task after it restarts."); return; }
   if (settingsDialog.open) settingsDialog.close();
   const imageAttachment = typeof getWorkbenchImageAttachment === "function" && getWorkbenchImageAttachment();
+  const submittedGoal = form.elements.goal.value.trim();
+  const agent = isAgentPrompt(submittedGoal);
+  if (agent && (compare || imageAttachment || workbenchDocument || runtimeInfo.runtime !== "local" || !runtimeInfo.pi_agent)) {
+    showNotice("Use /agent with a plain prompt in HALO Desktop and a local Ollama model. Nothing was sent.");
+    return;
+  }
   if (imageAttachment) return runWorkbenchImage(imageAttachment, compare);
   removeWorkbenchImageResult();
   if (workbenchDocument) {
@@ -3219,8 +3240,13 @@ async function runExecution(compare) {
   }
 
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
-  const goalText = goal.value.trim();
+  const goalText = agent ? submittedGoal.slice(6).trim() : submittedGoal;
+  if (!goalText) { showNotice("Enter a prompt after /agent."); return; }
   const route = workbenchModelRoute(compare);
+  if (agent && !route.models.some(m => m.connected && localAgentModel(m))) {
+    showNotice("Select an installed local Ollama model with native tools support. Nothing was sent.");
+    return;
+  }
   const primaryId = route.pinnedId || selectedSlots.primary;
   const cloudId = selectedSlots.cloud;
   const policy = route.policy;
@@ -3238,7 +3264,7 @@ async function runExecution(compare) {
   let pinnedSnapshot = route.pinnedId ? route.models : [...taskModels("local"), ...taskModels("strong")];
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
-  const useLearning = prefs.learn && !compare && !privateRun;
+  const useLearning = prefs.learn && !compare && !privateRun && !agent;
   if (!compare && pendingPromptEdit) {
     // Keep the old saved chat and edit only the in-memory continuation on Send.
     chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
@@ -3251,7 +3277,7 @@ async function runExecution(compare) {
   if (!compare && viewingSavedTrace) {
     chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
-  const conversation = compare ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
+  const conversation = compare || agent ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
   const choice = compare ? null : submittedModelChoice(route);
   const plannedSmart = !route.pinnedId && (compare || policy === "adaptive") &&
     HaloTasks.complexity(goalText, strategy);
@@ -3267,15 +3293,16 @@ async function runExecution(compare) {
   const executeTask = async values => {
     const startedAt = performance.now();
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
+    ...values, strategy, costLimit, agent, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
     models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
-      .filter(model => !conversation.pinned || model.id === conversation.pinned.id)
-      .map(model => plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
+      .filter(model => (!agent || localAgentModel(model)) && (!conversation.pinned || model.id === conversation.pinned.id))
+      .map(model => agent ? {...model,contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
+        : plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => callModelStage(entry, prompt, stage, context, limit,
+    call: (entry, prompt, stage, context, limit) => agent ? callPiStage(entry, prompt, limit) : callModelStage(entry, prompt, stage, context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
         if (!attempt || attempt.request_phases?.includes(phase)) return;
@@ -3318,18 +3345,18 @@ async function runExecution(compare) {
     paintEarlierTurns();
     chatControls.hidden = false;
     newChatButton.disabled = true;
-    activeChatNote = conversation.pinned
+    activeChatNote = agent ? "Local Pi · Calculator only. Earlier turns are not included." : conversation.pinned
       ? `Using recent turns with ${conversation.pinned.label || conversation.pinned.model} only.`
       : chatTurns.length ? "Earlier turns were not sent. This request uses a fresh context." : "";
     chatContextNote.textContent = activeChatNote;
     if (!privateRun && !activeChatId) {
       activeChatId = globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2);
-      activeChatTitle = goalText.replace(/\s+/g, " ").slice(0, 100);
+      activeChatTitle = submittedGoal.replace(/\s+/g, " ").slice(0, 100);
     }
     displayedChatKey = activeChatKey();
     activeChatResult = null;
     unseenActiveResult = false;
-    activePrompt = { goal: goalText, model_change: modelChange };
+    activePrompt = { goal: submittedGoal, model_change: modelChange };
     followingOutput = true;
     lastOutputScroll = window.scrollY;
     goal.value = "";
@@ -3384,13 +3411,14 @@ async function runExecution(compare) {
       }
     } else {
       const result = await executeTask({ goal: goalText, policy, budget, primaryId, cloudId });
+      if (agent) result.goal = submittedGoal;
       if (modelChange) result.model_change = modelChange;
       const recipients = new Set(result.steps.filter(step => step.model_id && step.status !== "skipped").map(step => step.model_id));
-      chatTurns = [...chatTurns, { id: result.id, goal: goalText, answer: result.result || "", scope: conversation.scope,
+      chatTurns = [...chatTurns, { id: result.id, goal: submittedGoal, answer: result.result || "", scope: conversation.scope,
         choice, model_change: modelChange, recipient: result.status === "completed" && recipients.size === 1 ? recipients.values().next().value : null }].slice(-20);
       activeChatResult = result;
       unseenActiveResult = viewingSavedTrace;
-      if (!activeChatNote && chatTurns.at(-1).recipient)
+      if (!agent && !activeChatNote && chatTurns.at(-1).recipient)
         activeChatNote = "Follow-ups can share up to three recent turns with this model only.";
       if (!viewingSavedTrace) {
         chatContextNote.textContent = activeChatNote;
@@ -3452,6 +3480,15 @@ function openPreflight() {
   try {
     const route=workbenchModelRoute(false);
     const { policy, models }=route;
+    if (isAgentPrompt(form.elements.goal.value)) {
+      const local = runtimeInfo.runtime === "local" && runtimeInfo.pi_agent &&
+        models.some(m => m.connected && localAgentModel(m));
+      content.append(add(local
+        ? "Local Pi · No cloud calls or prior turns. Each stage attempt allows up to three local model calls and two calculator calls. HALO checks native tool support before sending the prompt."
+        : "Use /agent in HALO Desktop with an installed local Ollama model that supports tools. Nothing was sent."));
+      dialog.showModal();
+      return;
+    }
     const costField=document.querySelector("#cost-limit");
     const conversation=chatRoute(models,policy);
     const estimate=HaloTasks.preflight({goal:form.elements.goal.value.trim(),policy,
