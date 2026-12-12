@@ -288,7 +288,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = relay_stage(*args, expected_local_digest=digest,
                                      progress=lambda phase: event({"phase": phase}), **effort)
             except ProviderError as exc:
-                event({"error": str(exc), "status": getattr(exc, "http_status", 502)})
+                error = {"error": str(exc), "status": getattr(exc, "http_status", 502)}
+                if exc.code:
+                    error["code"] = exc.code
+                event(error)
             except (ValueError, TypeError, UnicodeError):
                 event({"error": "The local model request was invalid or could not be prepared.", "status": 400})
             else:
@@ -454,7 +457,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200, result)
             except ProviderError as exc:
                 status = getattr(exc, "http_status", 502)
-                return self.respond(status, getattr(exc, "throttle", None) or {"error": str(exc)})
+                error = {"error": str(exc)}
+                if exc.code:
+                    error["code"] = exc.code
+                return self.respond(status, getattr(exc, "throttle", None) or error)
             except (ValueError, TypeError, UnicodeError) as exc:
                 return self.respond(400, {"error": str(exc)})
         if self.path in ("/api/local-models/pull", "/api/local-models/cancel"):

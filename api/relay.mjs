@@ -213,8 +213,20 @@ function openRouterThrottle(raw, headers) {
 
 function geminiOutputTokens(usage) {
   const candidates = safeTokenCount(usage?.candidatesTokenCount);
-  const thinking = safeTokenCount(usage?.thoughtsTokenCount) ?? 0;
-  return candidates === null ? null : candidates + thinking;
+  const thinking = Object.hasOwn(usage || {}, "thoughtsTokenCount") ? safeTokenCount(usage.thoughtsTokenCount) : 0;
+  return candidates === null || thinking === null ? null : candidates + thinking;
+}
+
+function upstreamFailure(provider,status,raw) {
+  const failure = new Error(parseProviderError(provider,status));
+  failure.status = status;
+  if (status === 429 && provider !== "openrouter") failure.code = "MODEL_QUOTA_LIMIT";
+  if (status === 400 && ["openai","groq"].includes(provider) && raw.length <= 65_536) {
+    try {
+      if (JSON.parse(raw)?.error?.code === "context_length_exceeded") failure.code = "MODEL_CONTEXT_LIMIT";
+    } catch { /* An unrecognized error cannot prove a context limit. */ }
+  }
+  return failure;
 }
 
 async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, guarded, reasoningEffort, imagePart, plainReply }) {
@@ -243,7 +255,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     });
     const raw = await response.text();
     if (!response.ok) {
-      throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+      throw upstreamFailure(provider,response.status,raw);
     }
     const data = JSON.parse(raw);
     const text = Array.isArray(data?.content)
@@ -254,6 +266,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       input_tokens: safeTokenCount(data?.usage?.input_tokens),
       output_tokens: safeTokenCount(data?.usage?.output_tokens),
       model: data?.model || model,
+      ...(data?.stop_reason === "max_tokens" ? {stop_reason:"output-limit"} : {}),
     };
   }
 
@@ -279,7 +292,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     });
     const raw = await response.text();
     if (!response.ok) {
-      throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+      throw upstreamFailure(provider,response.status,raw);
     }
     const data = JSON.parse(raw);
     const parts = data?.candidates?.[0]?.content?.parts;
@@ -289,6 +302,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       input_tokens: safeTokenCount(data?.usageMetadata?.promptTokenCount),
       output_tokens: geminiOutputTokens(data?.usageMetadata),
       model: data?.modelVersion || model,
+      ...(data?.candidates?.[0]?.finishReason === "MAX_TOKENS" ? {stop_reason:"output-limit"} : {}),
     };
   }
 
@@ -346,7 +360,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
       throw Object.assign(new Error("OpenRouter throttled the request."), { status: 429,
         throttle: openRouterThrottle(raw, response.headers) });
     }
-    throw Object.assign(new Error(parseProviderError(provider, response.status)), { status: response.status });
+    throw upstreamFailure(provider,response.status,raw);
   }
   const data = JSON.parse(raw);
   const content = data?.choices?.[0]?.message?.content;
@@ -356,6 +370,7 @@ async function callUpstream({ provider, model, prompt, maxOutputTokens, apiKey, 
     input_tokens: safeTokenCount(data?.usage?.prompt_tokens),
     output_tokens: safeTokenCount(data?.usage?.completion_tokens),
     model: data?.model || model,
+    ...(data?.choices?.[0]?.finish_reason === "length" ? {stop_reason:"output-limit"} : {}),
   };
 }
 
@@ -504,6 +519,6 @@ export async function POST(request) {
     console.error(`[relay] provider=${provider} model=${model} status=${status}`);
     if (error?.throttle) return jsonResponse(error.throttle, 429);
     const hint = guarded ? " Free cloud could not complete this request. Try another verified free model or a local model." : "";
-    return jsonResponse({ error: message + hint }, status >= 400 && status < 600 ? status : 502);
+    return jsonResponse({ error: message + hint, ...(["MODEL_CONTEXT_LIMIT","MODEL_QUOTA_LIMIT"].includes(error?.code) ? {code:error.code} : {}) }, status >= 400 && status < 600 ? status : 502);
   }
 }

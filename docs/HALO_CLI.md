@@ -14,6 +14,8 @@ Run `halo` or `halo help` to see the command guide and detected local models. Ru
 
 In an interactive Smart run, type `/model` to list eligible models, `/model PROVIDER:MODEL` to pin upcoming stages, or `/model smart` to resume automatic selection. The switch takes effect at the next stage boundary. The active request finishes, and the run keeps its existing results and budget. Commands are available while the task is running in a terminal. Runs that read a piped excerpt use stdin for the excerpt.
 
+In the Windows CLI ZIP and source CLI, Smart can retry an interrupted step of a multi-step plan on another eligible model when it detects an output, context or rate limit. It keeps completed work and discards the unfinished draft. A pinned model stays pinned. Your cloud approvals and budget still apply. Unknown usage blocks more cloud requests, and OpenRouter throttling stops the run.
+
 ## Run a task
 
 With Node 22 or later, install with `npm install -g halo-workbench`. HALO starts an installed Ollama and lists local models when you run `halo` or `halo models`. If you have no models yet, choose and install one in Ollama. From a source checkout, you can use `node tools/halo-cli.cjs run` in place of `halo run`.

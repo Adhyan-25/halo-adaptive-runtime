@@ -1807,7 +1807,7 @@ async function readLocalRelayEvents(response, progress) {
         buffer = buffer.slice(newline + 1);
         if (Object.hasOwn(requestPhaseText, event.phase)) progress(event.phase);
         else if (event.result) return event.result;
-        else if (typeof event.error === "string") return { error: event.error };
+        else if (typeof event.error === "string") return { error: event.error, code: event.code };
       }
     }
     throw new Error("The HALO connection closed before a model response arrived.");
@@ -1861,7 +1861,7 @@ async function callModelStage(entry, prompt, stage, context, maxOutput, strictZe
     throw err;
   }
   progress("checking");
-  const note = !privateRun && HaloHarness.recordWorkbenchAnswer({
+  const note = !privateRun && data.stop_reason !== "output-limit" && HaloHarness.recordWorkbenchAnswer({
     selection: { provider: entry.provider, model: resolved, configured: true, ...(data.model_version ? {version:data.model_version} : {}) },
     returnedModel: data.model, response: data.text, stage, at: Date.now(),
   });

@@ -137,10 +137,10 @@ def check(browser, host, width):
     print(f"PASS {width}: keyboard, configured pins, direct cloud/local, privacy and Smart routing restore")
 
 
-def check_assignment_evidence(browser, host):
+def check_assignment_evidence(browser, host, cutoff=False):
     page = browser.new_page()
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(host + "/") else route.abort())
-    page.add_init_script("(" + FIXTURE + ")();" + """
+    page.add_init_script("(" + FIXTURE + ")(); const fixtureCutoff = " + str(cutoff).lower() + ";" + """
       const relay = window.fetch;
       const version = "sha256:" + "a".repeat(64);
       function json(data) { return Promise.resolve(new Response(JSON.stringify(data))); }
@@ -154,6 +154,11 @@ def check_assignment_evidence(browser, host):
               {id:"outline",title:"Outline",instruction:"Outline the response.",depends_on:[],criteria:["Clear outline"],effort:"low"},
               {id:"draft",title:"Draft",instruction:"Write the response.",depends_on:["outline"],criteria:["Uses the outline"],effort:"high"}
             ]})});
+          }
+          if (fixtureCutoff && request.stage === "solve" && request.model === "second:latest") {
+            calls.push(request);
+            return json({model:request.model,stop_reason:"output-limit",input_tokens:20,output_tokens:10,
+              text:JSON.stringify({answer:"Incomplete fixture draft",handoff:"Do not send this draft"})});
           }
         }
         return relay(url, options);
@@ -177,10 +182,16 @@ def check_assignment_evidence(browser, host):
     page.locator("#run-button").click()
     page.wait_for_function("!busy && selectedRun?.status === 'completed'")
     solves = page.evaluate("calls.filter(call=>call.stage==='solve').map(({model,prompt})=>({model,prompt}))")
-    assert [call["model"] for call in solves] == ["first:latest", "second:latest"], solves
+    expected = ["first:latest", "second:latest"] + (["first:latest"] if cutoff else [])
+    assert [call["model"] for call in solves] == expected, solves
     assert "Fixture handoff" in solves[1]["prompt"]
+    if cutoff:
+        assert "Fixture handoff" in solves[2]["prompt"]
+        assert "Do not send this draft" not in solves[2]["prompt"]
+        assert page.evaluate("selectedRun.steps.some(step => step.error_code === 'OUTPUT_LIMIT')")
     page.close()
-    print("PASS planned Smart uses exact recent answer evidence and passes the completed dependency")
+    print("PASS planned Smart continues after cutoff" if cutoff else
+          "PASS planned Smart uses exact recent answer evidence and passes the completed dependency")
 
 
 if __name__ == "__main__":
@@ -192,5 +203,6 @@ if __name__ == "__main__":
             for viewport in (320, 390, 1440):
                 check(browser, f"http://127.0.0.1:{server.server_port}", viewport)
             check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}")
+            check_assignment_evidence(browser, f"http://127.0.0.1:{server.server_port}", cutoff=True)
             browser.close()
         server.shutdown()

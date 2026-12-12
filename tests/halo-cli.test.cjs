@@ -14,6 +14,38 @@ const local = "ollama:" + model, cloud = "gemini:fixture";
 const digest = "a".repeat(64);
 const project = ["--project","p1","--excerpt","notes.md:2-2"];
 
+test("CLI keeps a pinned Ollama response truncated at its output limit out of results",async()=>{
+  const fixtureApi = fixture();
+  let calls = 0;
+  const result = await run(["run","--model",local,question],{
+    request:async(url,init)=>{
+      if (!url.endsWith("/api/chat")) return fixtureApi.request(url,init);
+      calls++;
+      return Response.json({model,done_reason:"length",message:{content:"private partial draft"},eval_count:9});
+    },
+  });
+  assert.equal(calls,1);
+  assert.equal(result.status,"failed");
+  assert.equal(result.answer,null);
+  assert.match(result.stopReason,/output limit/i);
+  assert.doesNotMatch(JSON.stringify(result),/private partial draft/);
+});
+
+test("CLI preserves the OpenRouter throttle halt without returning upstream text",async()=>{
+  const route = "openrouter:org/fixture:free";
+  let calls = 0;
+  const result = await run(["run","--hosted","--smart","--candidate",route,"--allow-cloud",route,"Compare options and make a plan."],{
+    getCloudKey:async()=> "fixture-key",
+    request:async()=>{
+      calls++;
+      return Response.json({code:"OPENROUTER_THROTTLED",rate_limit_scope:"account",error:"untrusted detail"},{status:429});
+    },
+  });
+  assert.equal(calls,1);
+  assert.equal(result.status,"failed");
+  assert.doesNotMatch(JSON.stringify(result),/untrusted detail|fixture-key/);
+});
+
 test("local discovery starts Ollama once only when the loopback port refuses connections",async()=>{
   let starts = 0;
   let probes = 0;

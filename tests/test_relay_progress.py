@@ -34,7 +34,7 @@ class RelayProgressTests(unittest.TestCase):
                 release.wait(4)
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b'{"message":{"content":"hello"}}')
+                self.wfile.write(b'{"message":{"content":"hello"},"done_reason":"length","eval_count":9}')
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, "DATA", Path(tmp)), patch.object(app, "discover_local_model"), \
                 serving(ThreadingHTTPServer(("127.0.0.1", 0), Ollama)) as upstream, \
@@ -51,6 +51,9 @@ class RelayProgressTests(unittest.TestCase):
                     self.assertEqual(phases, ["accepted","connecting","connected","sending","waiting"])
                     release.set()
                     self.assertEqual(json.loads(response.readline())["phase"], "receiving")
-                    self.assertEqual(json.loads(response.readline())["result"]["text"], "hello")
+                    result = json.loads(response.readline())["result"]
+                    self.assertEqual(result["text"], "hello")
+                    self.assertEqual(result["stop_reason"], "output-limit")
+                    self.assertEqual(result["output_tokens"], 9)
             finally:
                 release.set()

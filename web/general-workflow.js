@@ -130,7 +130,8 @@
       local:"Local-first: a local model was ahead of available cloud candidates.",
       pool:"Eligible routing-pool candidate."};
     const outcomes={failed:"the previous request failed",rejected:"the previous response failed validation",
-      assessment:"the assessment flagged issues"};
+      assessment:"the assessment flagged issues","output-limit":"the previous model reached its output limit",
+      "context-limit":"the previous model context was too small","quota-limit":"the previous model quota was unavailable"};
     const outcome=Object.hasOwn(outcomes,route.previousOutcome)?outcomes[route.previousOutcome]:null;
     const choice=Object.hasOwn(choices,route.choice)?choices[route.choice]:"";
     const attempted=step.status!=="skipped";
@@ -232,6 +233,7 @@
       }
       const explained = !quick && !direct && rankHistory ? rankHistory(choices,{stage,policy,complexity:run.complexity},price) : choices.map(entry=>({entry,reason:""}));
       const assignmentEligible=stage==="solve"&&run.complexity==="planned"&&policy==="adaptive"&&task.effort==="high"&&!override;
+      const adaptiveContinuation=!direct&&!quick&&run.complexity==="planned"&&policy==="adaptive"&&!override;
       let ordered=explained;
       if(assignmentEligible) {
         const assignmentFeedback=feedback || (lastError===noEligibleMessage?"":lastError);
@@ -261,7 +263,9 @@
           const routeError=routeBlock(entry,run.metrics.cloud_calls);
           if(routeError) { lastError=step.error=routeError; break; }
           if(contextBlocked) {
-            lastError=step.error="That request is too long for this model. Shorten it or choose a model that can handle more."; continue;
+            step.error_code="MODEL_CONTEXT_LIMIT"; step.rejection_kind="context-limit";
+            lastError=step.error="That request is too long for this model. Shorten it or choose a model that can handle more.";
+            break;
           }
           if(entry.isCloud) {
             if(unknownUsage) { lastError=step.error="Cloud usage is unknown; further cloud calls stopped."; break; }
@@ -293,14 +297,19 @@
               step.verified_inference_ms=response.verified_inference_ms;
             }
             step.input_tokens=tokenCount(response.input_tokens); step.output_tokens=tokenCount(response.output_tokens);
-            step.raw_text=typeof response.text==="string" ? response.text : "";
-            try { result=validate(stage==="reply" ? step.raw_text : JSON.parse(step.raw_text)); step.status="ok"; }
-            catch(err) {
-              step.status="rejected";
-              step.error=err instanceof SyntaxError
-                ? (step.raw_text.trim()?"The model returned an incomplete or unreadable reply.":"The model did not send a reply.")
-                : err.message;
-              run.metrics.validation_rejections++;
+            if(response.stop_reason==="output-limit") {
+              step.status="failed"; step.error_code="OUTPUT_LIMIT"; step.rejection_kind="output-limit";
+              step.error="The model reached its output limit. Its incomplete response was not used.";
+            } else {
+              step.raw_text=typeof response.text==="string" ? response.text : "";
+              try { result=validate(stage==="reply" ? step.raw_text : JSON.parse(step.raw_text)); step.status="ok"; }
+              catch(err) {
+                step.status="rejected";
+                step.error=err instanceof SyntaxError
+                  ? (step.raw_text.trim()?"The model returned an incomplete or unreadable reply.":"The model did not send a reply.")
+                  : err.message;
+                run.metrics.validation_rejections++;
+              }
             }
           } catch(err) {
             step.status="failed"; step.error=err.message||"Provider request failed.";
@@ -308,6 +317,13 @@
             if (entry.provider === "openrouter" && err.code === "OPENROUTER_THROTTLED") {
               run.openrouter_throttle = err.rateLimitScope || "unknown";
               throw err; // Do not retry or send this request to another recipient.
+            }
+            if(["MODEL_CONTEXT_LIMIT","MODEL_QUOTA_LIMIT"].includes(err.code)) {
+              step.error_code=err.code;
+              step.rejection_kind=err.code==="MODEL_CONTEXT_LIMIT"?"context-limit":"quota-limit";
+              step.error=err.code==="MODEL_CONTEXT_LIMIT"
+                ? "The model could not fit this step in its context."
+                : "The model quota is unavailable for this step.";
             }
           } finally {
             step.latency_ms=Math.round(now()-start);
@@ -324,6 +340,11 @@
           }
           if(result!==null) return {value:result,entry};
           lastError=step.error;
+          if(step.error_code) {
+            if(!adaptiveContinuation) throw new Error(step.error);
+            excluded.add(entry.id);
+            break;
+          }
         }
       }
       throw new Error(lastError);

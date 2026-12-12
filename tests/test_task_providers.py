@@ -1,6 +1,7 @@
 import io
 import json
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import app
@@ -8,6 +9,32 @@ import providers
 
 
 class TaskProviderTests(unittest.TestCase):
+    def test_local_relay_normalizes_provider_limits_without_guessing_usage(self):
+        for status, payload, expected in (
+            (400, {"error": {"code": "context_length_exceeded"}}, "MODEL_CONTEXT_LIMIT"),
+            (400, {"error": {"message": "context_length_exceeded"}}, None),
+            (429, {}, "MODEL_QUOTA_LIMIT"),
+        ):
+            with self.subTest(status=status, expected=expected), patch.object(
+                providers.urllib.request, "urlopen",
+                side_effect=HTTPError("https://fixture.example", status, "", {}, io.BytesIO(json.dumps(payload).encode())),
+            ):
+                with self.assertRaises(providers.ProviderError) as caught:
+                    providers._relay_request("openai", "https://fixture.example", {}, {}, "fixture")
+                self.assertEqual(caught.exception.code, expected)
+                self.assertIsNone(caught.exception.input_tokens)
+                self.assertIsNone(caught.exception.output_tokens)
+
+    def test_local_relay_keeps_gemini_thinking_tokens_and_cutoff(self):
+        payload = {
+            "candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "partial"}]}}],
+            "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 3, "thoughtsTokenCount": 6},
+        }
+        with patch.object(providers, "_relay_request", return_value=payload):
+            result = providers.relay_stage("gemini", "fixture", "Answer", 128, "solve", api_key="fixture-key")
+        self.assertEqual(result["stop_reason"], "output-limit")
+        self.assertEqual(result["output_tokens"], 9)
+
     def test_download_does_not_change_the_existing_auto_model(self):
         with patch.dict("os.environ", {"OLLAMA_MODEL": ""}), patch.object(
             providers, "_discovered_local_model", "old:latest"

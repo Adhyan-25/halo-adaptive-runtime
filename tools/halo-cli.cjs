@@ -143,15 +143,31 @@ function modelRoute(id) {
 
 async function readJson(request, url, init, timeout = 120000) {
   const response = await request(url,{...init, redirect:"error", signal:AbortSignal.timeout(timeout)});
-  if (!response.ok) throw new Error("HALO request failed (HTTP " + response.status + ").");
+  const error = () => new Error("HALO request failed (HTTP " + response.status + ").");
+  const relayError = !response.ok && init?.method === "POST" && new URL(url).pathname === "/api/relay" &&
+    [400,429].includes(response.status);
+  if (!response.ok && !relayError) throw error();
   const chunks = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.byteLength;
-    requireInput(size <= 2_500_000, "Local service response exceeds the size limit.");
+    requireInput(size <= (relayError ? 65_536 : 2_500_000), "Service response exceeds the size limit.");
     chunks.push(Buffer.from(chunk));
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!relayError) return JSON.parse(raw);
+  const failure = error();
+  try {
+    const reply = JSON.parse(raw);
+    if ((response.status === 400 && reply?.code === "MODEL_CONTEXT_LIMIT") ||
+        (response.status === 429 && ["MODEL_QUOTA_LIMIT","OPENROUTER_THROTTLED"].includes(reply?.code))) {
+      failure.code = reply.code;
+      if (reply.code === "OPENROUTER_THROTTLED" && ["account","upstream"].includes(reply.rate_limit_scope)) {
+        failure.rateLimitScope = reply.rate_limit_scope;
+      }
+    }
+  } catch { /* Keep the generic HTTP error. */ }
+  throw failure;
 }
 
 async function discoverLocalModels(request = fetch) {
@@ -412,7 +428,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
             ...(/^(?:qwen3(?:[.:-]|$)|deepseek-r1(?::[a-z0-9._-]+)?$)/i.test(m.model) ? {think:false} : {}),
           }));
           requireInput(payload.model === m.model && typeof payload.message?.content === "string", "Unexpected Ollama model or response.");
-          return {text:payload.message.content, model:payload.model, input_tokens:payload.prompt_eval_count, output_tokens:payload.eval_count};
+          return {text:payload.message.content, model:payload.model, input_tokens:payload.prompt_eval_count, output_tokens:payload.eval_count,
+            ...(payload.done_reason === "length" ? {stop_reason:"output-limit"} : {})};
         }
       }
       return json(origin+"/api/relay",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({

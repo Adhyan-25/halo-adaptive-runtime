@@ -53,6 +53,7 @@ class ProviderError(RuntimeError):
         self.model = model
         self.input_tokens: int | None = None
         self.output_tokens: int | None = None
+        self.code: str | None = None
 
 
 def settings() -> dict[str, Any]:
@@ -128,24 +129,30 @@ def _strip_json_fence(text: str) -> str:
     return match.group(1).strip() if match else stripped
 
 
-def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> str:
+def _http_error_detail(provider: str, exc: urllib.error.HTTPError) -> tuple[str, str | None]:
     label = RELAY_LABELS.get(provider, provider)
     detail = ""
+    code = None
     try:
-        raw = exc.read().decode("utf-8", errors="replace")
-        parsed = json.loads(raw)
+        raw = exc.read(65_537)
+        parsed = json.loads(raw) if len(raw) <= 65_536 else None
         if isinstance(parsed, dict):
             err = parsed.get("error")
+            if (provider in ("openai", "groq") and exc.code == 400 and isinstance(err, dict)
+                    and err.get("code") == "context_length_exceeded"):
+                code = "MODEL_CONTEXT_LIMIT"
             detail = (err.get("message") if isinstance(err, dict) else None) or parsed.get("message") or ""
     except (OSError, ValueError, TypeError):
         pass
     clean = str(detail).strip()[:180]
     suffix = f" {clean}" if clean else ""
     if exc.code in (401, 403):
-        return f"{label} rejected the API key (HTTP {exc.code}).{suffix}"
+        return f"{label} rejected the API key (HTTP {exc.code}).{suffix}", None
     if exc.code == 429:
-        return f"{label} rate-limited this request (HTTP 429).{suffix}"
-    return f"{label} request failed (HTTP {exc.code}).{suffix}"
+        return f"{label} rate-limited this request (HTTP 429).{suffix}", (
+            "MODEL_QUOTA_LIMIT" if provider in ("openai", "groq", "gemini", "anthropic") else None
+        )
+    return f"{label} request failed (HTTP {exc.code}).{suffix}", code
 
 
 def _local_ollama_with_progress(body: dict[str, Any], model: str, timeout: int,
@@ -253,9 +260,13 @@ def _relay_request(provider: str, url: str, headers: dict[str, str], body: dict[
             err.http_status = 429
             err.throttle = throttle
             raise err from None
-        message = (f"{('OpenRouter' if provider == 'openrouter' else 'Gemini')} request failed (HTTP {exc.code})."
-                   if provider == "openrouter" or image_request else _http_error_detail(provider, exc))
+        if provider == "openrouter" or image_request:
+            message = f"{('OpenRouter' if provider == 'openrouter' else 'Gemini')} request failed (HTTP {exc.code})."
+            code = None
+        else:
+            message, code = _http_error_detail(provider, exc)
         err = ProviderError(message, model=model)
+        err.code = code
         err.http_status = exc.code if 400 <= exc.code < 600 else 502  # type: ignore[attr-defined]
         raise err from None
     except (urllib.error.URLError, TimeoutError, OSError):
@@ -536,6 +547,8 @@ def relay_stage(
             "model": payload.get("model", resolved),
             "auth_source": "local",
         }
+        if payload.get("done_reason") == "length":
+            result["stop_reason"] = "output-limit"
         if before and before == expected_local_digest and payload.get("model") == resolved:
             if _ollama_tags().get(resolved) == before:
                 result["model_version"] = before
@@ -584,6 +597,7 @@ def relay_stage(
             "output_tokens": usage.get("output_tokens"),
             "model": payload.get("model", model),
             "auth_source": "byok" if user_key else "server",
+            **({"stop_reason": "output-limit"} if payload.get("stop_reason") == "max_tokens" else {}),
         }
 
     if provider == "gemini":
@@ -605,12 +619,17 @@ def relay_stage(
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
         usage = payload.get("usageMetadata") or {}
+        candidates_tokens = usage.get("candidatesTokenCount")
+        thinking_tokens = usage.get("thoughtsTokenCount", 0)
         return {
             "text": clean_text(text),
             "input_tokens": usage.get("promptTokenCount"),
-            "output_tokens": usage.get("candidatesTokenCount"),
+            "output_tokens": candidates_tokens + thinking_tokens
+            if type(candidates_tokens) is int and candidates_tokens >= 0
+            and type(thinking_tokens) is int and thinking_tokens >= 0 else None,
             "model": payload.get("modelVersion", model),
             "auth_source": "byok" if user_key else "server",
+            **({"stop_reason": "output-limit"} if candidates and candidates[0].get("finishReason") == "MAX_TOKENS" else {}),
         }
 
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
@@ -660,4 +679,5 @@ def relay_stage(
         "output_tokens": usage.get("completion_tokens"),
         "model": payload.get("model", model),
         "auth_source": "byok" if user_key else "server",
+        **({"stop_reason": "output-limit"} if choices and choices[0].get("finish_reason") == "length" else {}),
     }

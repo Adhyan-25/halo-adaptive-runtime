@@ -10,6 +10,39 @@ const prompt = "Return a JSON greeting.";
 const answer = '{"answer":"Hi!"}';
 const apiKey = "fake-test-key";
 
+test("hosted relay normalizes exact cutoff signals and leaves rejected usage unknown", async t => {
+  const {POST} = await import("../api/relay.mjs");
+  let upstream;
+  t.mock.method(globalThis,"fetch",async () => upstream);
+  const post = provider => POST(new Request("https://halo.example/api/relay",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({provider,model:"fixture",prompt,stage:"solve",api_key:apiKey}),
+  }));
+  for (const [provider,payload] of [
+    ["gemini",{candidates:[{finishReason:"MAX_TOKENS"}],usageMetadata:{promptTokenCount:7,candidatesTokenCount:3,thoughtsTokenCount:6}}],
+    ["anthropic",{stop_reason:"max_tokens",usage:{input_tokens:7,output_tokens:9}}],
+    ["openai",{choices:[{finish_reason:"length"}],usage:{prompt_tokens:7,completion_tokens:9}}],
+  ]) {
+    upstream = Response.json(payload);
+    const response = await post(provider);
+    const result = await response.json();
+    assert.equal(result.stop_reason,"output-limit",provider);
+    assert.equal(result.input_tokens,7,provider);
+    assert.equal(result.output_tokens,9,provider);
+  }
+  upstream = Response.json({error:{code:"context_length_exceeded",message:"untrusted upstream detail"}},{status:400});
+  const context = await (await post("openai")).json();
+  assert.equal(context.code,"MODEL_CONTEXT_LIMIT");
+  assert.doesNotMatch(context.error,/untrusted/);
+  upstream = Response.json({error:{message:"context_length_exceeded"}},{status:400});
+  assert.equal((await (await post("openai")).json()).code,undefined);
+  upstream = Response.json({}, {status:429});
+  const quota = await (await post("gemini")).json();
+  assert.equal(quota.code,"MODEL_QUOTA_LIMIT");
+  assert.equal(quota.input_tokens,undefined);
+  assert.equal(quota.output_tokens,undefined);
+});
+
 test("Gemini text uses the exact selected model and the corresponding request contract", async t => {
   const {POST} = await import("../api/relay.mjs");
   const fetch = t.mock.method(globalThis, "fetch", async (url, request) => {

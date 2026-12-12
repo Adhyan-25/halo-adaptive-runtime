@@ -124,6 +124,124 @@ test("task dependencies are not rerun when the later task needs escalation",asyn
   }}));
   assert.equal(r.status,"completed");assert.equal(counts.s1,1);assert.equal(counts.s2,3);
 });
+test("planned Smart discards output-limited text and continues only the unfinished step",async()=>{
+  const calls=[],counts={s1:0,s2:0};
+  const r=await H.execute(options({strategy:"planned",call:async(m,p,s,c)=>{
+    calls.push({model:m.id,prompt:p,stage:s,context:c});
+    if(s==="plan")return reply({steps:[
+      {id:"s1",title:"Prepare",instruction:"Prepare a dependency",depends_on:[],criteria:["Useful handoff"]},
+      {id:"s2",title:"Finish",instruction:"Finish the requested analysis",depends_on:["s1"],criteria:["Complete analysis"]}
+    ]});
+    if(s==="assess")return reply(judge);
+    const task=JSON.parse(p.slice(p.indexOf("\n")+1)).task;
+    counts[task.id]++;
+    if(task.id==="s1")return reply(answer("completed dependency handoff"));
+    if(m.id==="cheap")return {text:JSON.stringify(answer("TRUNCATED_PRIVATE_PARTIAL")),input_tokens:24,output_tokens:30,stop_reason:"output-limit"};
+    return reply(answer("Completed after continuation"));
+  }}));
+  assert.equal(r.status,"completed",r.error);
+  assert.equal(counts.s1,1,"the completed dependency must not be run again");
+  assert.equal(counts.s2,2,"the unfinished text step should continue on another eligible model");
+  const retry=calls.find(c=>c.stage==="solve"&&c.model==="strong");
+  assert.ok(retry);
+  assert.match(retry.prompt,/completed dependency handoff/);
+  assert.doesNotMatch(retry.prompt,/TRUNCATED_PRIVATE_PARTIAL/);
+  assert.equal(r.result,"Completed after continuation");
+  assert.equal(r.steps.some(step=>step.raw_text?.includes("TRUNCATED_PRIVATE_PARTIAL")),false);
+  assert.equal(r.partial_results.some(step=>JSON.stringify(step).includes("TRUNCATED_PRIVATE_PARTIAL")),false);
+  const measured=r.steps.filter(step=>step.status!=="skipped").reduce((sum,step)=>sum+(step.input_tokens||0)+(step.output_tokens||0),0);
+  const cutoff=r.steps.find(step=>step.error_code==="OUTPUT_LIMIT");
+  assert.ok(cutoff);
+  assert.equal(cutoff.input_tokens,24);
+  assert.equal(cutoff.output_tokens,30);
+  assert.equal(r.metrics.cloud_tokens,measured,"the discarded response usage is still accounted");
+});
+for(const code of ["MODEL_CONTEXT_LIMIT","MODEL_QUOTA_LIMIT"]){
+  test(`planned Smart continues the unfinished step after ${code}`,async()=>{
+    const calls=[],counts={s1:0,s2:0};
+    const r=await H.execute(options({strategy:"planned",call:async(m,p,s)=>{
+      calls.push({model:m.id,prompt:p,stage:s});
+      if(s==="plan")return reply({steps:[
+        {id:"s1",title:"Prepare",instruction:"Prepare a dependency",depends_on:[],criteria:["Useful handoff"]},
+        {id:"s2",title:"Finish",instruction:"Finish the requested analysis",depends_on:["s1"],criteria:["Complete analysis"]}
+      ]});
+      if(s==="assess")return reply(judge);
+      const task=JSON.parse(p.slice(p.indexOf("\n")+1)).task;
+      counts[task.id]++;
+      if(task.id==="s1")return reply(answer("completed dependency handoff"));
+      if(m.id==="cheap"){
+        const error=new Error("DO_NOT_REUSE_PROVIDER_ERROR_DETAIL");
+        error.code=code; error.input_tokens=18; error.output_tokens=0;
+        throw error;
+      }
+      return reply(answer("Completed after provider limit"));
+    }}));
+    assert.equal(r.status,"completed",r.error);
+    assert.equal(counts.s1,1,"the completed dependency must not be run again");
+    assert.equal(counts.s2,2,"the same unfinished step should move to another eligible model");
+    const replacement=calls.find(c=>c.stage==="solve"&&c.model==="strong").prompt;
+    assert.match(replacement,/completed dependency handoff/);
+    assert.doesNotMatch(replacement,/DO_NOT_REUSE_PROVIDER_ERROR_DETAIL/);
+    assert.equal(r.result,"Completed after provider limit");
+    const typedFailure=r.steps.find(step=>step.error_code===code);
+    assert.ok(typedFailure);
+    assert.equal(typedFailure.input_tokens,18);
+    assert.equal(typedFailure.output_tokens,0);
+    const measured=r.steps.filter(step=>step.status!=="skipped").reduce((sum,step)=>sum+(step.input_tokens||0)+(step.output_tokens||0),0);
+    assert.equal(r.metrics.cloud_tokens,measured,"reported usage from the typed failure is retained");
+  });
+}
+test("short Smart stops on a recognized cutoff instead of transferring models",async()=>{
+  const calls=[];
+  const r=await H.execute(options({call:async(m,p,s)=>{
+    calls.push([m.id,s]);
+    return {text:JSON.stringify(answer("incomplete")),input_tokens:20,output_tokens:20,stop_reason:"output-limit"};
+  }}));
+  assert.equal(r.status,"failed");
+  assert.equal(calls.length,1);
+  assert.equal(r.result,"");
+  assert.match(r.error,/output limit/i);
+});
+test("unknown quota usage stops later cloud continuation attempts",async()=>{
+  const calls=[];
+  const r=await H.execute(options({strategy:"planned",call:async(m,p,s)=>{
+    calls.push({model:m.id,stage:s});
+    if(s==="plan")return reply({steps:[
+      {id:"s1",title:"Prepare",instruction:"Prepare a dependency",depends_on:[],criteria:["Useful handoff"]},
+      {id:"s2",title:"Finish",instruction:"Finish the requested analysis",depends_on:["s1"],criteria:["Complete analysis"]}
+    ]});
+    if(s==="assess")return reply(judge);
+    const task=JSON.parse(p.slice(p.indexOf("\n")+1)).task;
+    if(task.id==="s1")return reply(answer("completed dependency handoff"));
+    if(m.id==="cheap"){
+      const error=new Error("Quota limit without usage data"); error.code="MODEL_QUOTA_LIMIT"; throw error;
+    }
+    return reply(answer("Should not reach another cloud model"));
+  }}));
+  assert.equal(r.status,"partial");
+  assert.deepEqual(calls.filter(c=>c.stage==="solve"&&c.model!=="cheap"),[]);
+  assert.equal(r.partial_results.some(step=>step.id==="s1"&&step.answer==="completed dependency handoff"),true);
+  assert.equal(r.metrics.cloud_tokens,null);
+  assert.match(r.error,/usage is unknown/i);
+});
+test("OpenRouter throttle remains a hard stop for planned Smart",async()=>{
+  const calls=[];
+  const r=await H.execute(options({strategy:"planned",models:[{...models[0],provider:"openrouter"},models[1]],call:async(m,p,s)=>{
+    calls.push([m.id,s]);
+    const error=new Error("Provider throttle"); error.code="OPENROUTER_THROTTLED"; throw error;
+  }}));
+  assert.equal(r.status,"failed");
+  assert.deepEqual(calls,[["cheap","plan"]]);
+  assert.equal(r.openrouter_throttle,"unknown");
+});
+test("direct requests do not switch models after a typed limit",async()=>{
+  const calls=[];
+  const r=await H.execute(options({direct:true,models:[{...models[0],id:"selected"},models[1]],call:async(m)=>{
+    calls.push(m.id); const error=new Error("Context limit"); error.code="MODEL_CONTEXT_LIMIT"; throw error;
+  }}));
+  assert.equal(r.status,"failed");
+  assert.deepEqual(calls,["selected"]);
+});
 test("high-effort assignments use fit and evidence while retaining completed handoffs",async()=>{
   const calls=[];
   const evidenceModels=[
@@ -415,4 +533,30 @@ test("assessment prefers another model at least as costly as the solver, within 
   assert.deepEqual(await assessor({models:[local,local2]}),["local","local2","Separate model assessment"]);
   // Allowances still decide: without room for the cloud check, the solver checks itself.
   assert.deepEqual(await assessor({models:[local,models[1]],budget:100}),["local","local","Same model assessment"]);
+});
+
+test("a manual model pin stops at a typed limit without a retry or switch",async()=>{
+  const calls=[];
+  const r=await H.execute(options({strategy:"planned",selectStageModel:()=>"strong",call:async m=>{
+    calls.push(m.id);
+    throw Object.assign(new Error("internal detail"),{code:"MODEL_CONTEXT_LIMIT",input_tokens:0,output_tokens:0});
+  }}));
+  assert.deepEqual(calls,["strong"]);
+  assert.equal(r.status,"failed");
+  assert.match(r.error,/context/);
+  assert.doesNotMatch(JSON.stringify(r),/internal detail/);
+});
+
+test("a context preflight skip sends no request and leaves a fitting Smart model available",async()=>{
+  const calls=[];
+  const r=await H.execute(options({models:[{...models[0],contextTokens:16},models[1]],call:async(m,p,stage)=>{
+    calls.push(m.id);
+    return reply(stage==="assess"?judge:answer("Fits."));
+  }}));
+  assert.equal(r.status,"completed",r.error);
+  assert.deepEqual(calls,["strong","strong"]);
+  assert.equal(r.steps[0].status,"skipped");
+  assert.equal(r.steps[0].error_code,"MODEL_CONTEXT_LIMIT");
+  assert.equal(r.steps[1].route.previousOutcome,null);
+  assert.equal(r.metrics.cloud_calls,2);
 });
