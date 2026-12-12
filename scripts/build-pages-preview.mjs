@@ -14,7 +14,7 @@ const assets = new Set([
   "motion-polish.css", "minimal.css", "why-halo.css", "guide.css", "style.css",
   "effort.css", "plan-comparison.css", "halo-orbit.js", "scroll-reveal.js", "home.js",
   "halo-loader.js", "theme-init.js", "theme.js", "why-halo.js", "guide.js",
-  "effort.js", "effort-data.js",
+  "effort.js", "effort-data.js", "benchmark-data.js", "model-catalogue.js", "benchmark-explorer.js",
 ]);
 const routes = new Map([
   ["/", "index.html"], ["/why-halo", "why-halo.html"], ["/guide", "guide.html"],
