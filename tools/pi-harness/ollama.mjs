@@ -28,14 +28,16 @@ async function readBoundedJson(response, max) {
   }
 }
 
-function serialize(context) {
+function serialize(context, image) {
   const system = getCurrentSystemPrompt(context.messages);
   const messages = system ? [{role:"system",content:system}] : [];
   const text = blocks => blocks.filter(x=>x.type==="text").map(x=>x.text).join("\n");
+  let imageAttached = false;
   for (const item of context.messages) {
     if (item.role === "system") continue;
     if (item.role === "user") {
-      messages.push({role:"user",content:typeof item.content==="string" ? item.content : text(item.content)});
+      messages.push({role:"user",content:typeof item.content==="string" ? item.content : text(item.content),
+        ...(image && !imageAttached ? (imageAttached = true, {images:[image]}) : {})});
     } else if (item.role === "assistant") {
       const calls = item.content.filter(x=>x.type==="toolCall").map(({name,arguments:args},index)=>({
         type:"function",function:{index,name,arguments:args},
@@ -48,7 +50,7 @@ function serialize(context) {
   return messages;
 }
 
-export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, expectedDigest, validateToolCall}={}) {
+export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, expectedDigest, validateToolCall, image}={}) {
   if (typeof modelId!=="string" || modelId.length>120 ||
       !/^(?:[\w.-]+\/)?[\w.-]+:[\w.-]+$/.test(modelId) || cloudAka.test(modelId)) {
     throw new TypeError("Choose an exact local Ollama model tag; cloud models are unavailable in this bridge.");
@@ -84,11 +86,14 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, e
   const digest=await installedDigest(signal);
   const metadata=await request("/api/show",{model:modelId,verbose:false},signal);
   if ((pinnedDigest && !metadata.model_info) || remoteHint(metadata) ||
-      !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools")) {
-    throw new Error("This installed model does not report local tool support.");
+      !Array.isArray(metadata.capabilities) || !metadata.capabilities.includes("tools") ||
+      (image !== undefined && !metadata.capabilities.includes("vision"))) {
+    throw new Error(image !== undefined
+      ? "This installed model does not report local tool and vision support."
+      : "This installed model does not report local tool support.");
   }
   const model={id:modelId,name:modelId,api:"openai-completions",provider:"ollama",baseUrl:endpoint,
-    input:["text"],reasoning:false,cost:noCost,contextWindow:4096,maxTokens:900};
+    input:metadata.capabilities.includes("vision") ? ["text","image"] : ["text"],reasoning:false,cost:noCost,contextWindow:4096,maxTokens:900};
   let sequence=0;
   // A deliberately narrower, labeled edit path for a small verified local
   // model. HALO supplies the already-approved attachment as data; there are
@@ -129,7 +134,7 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, e
     const tools=phasedDocument
       ? available.filter(tool=>tool.name===(readFinished ? "propose_document_edit" : "read_approved_excerpt"))
       : available;
-    const payload={model:modelId,messages:serialize(context),stream:false,
+    const payload={model:modelId,messages:serialize(context,image),stream:false,
       tools:tools.map(({name,description,parameters})=>({type:"function",function:{name,description,parameters}})),
       options:{num_ctx:4096,num_predict:Math.min(Number.isInteger(maxTokens)&&maxTokens>0 ? maxTokens : 900,900)},
     };
@@ -139,7 +144,7 @@ export async function createOllamaPiTransport({modelId, fetcher=fetch, signal, e
     const row=out.message;
     if (out.model!==modelId || out.done!==true || row?.role!=="assistant" ||
         typeof row.content!=="string" || row.content.length>16000 ||
-        (row.tool_calls!==undefined && (!Array.isArray(row.tool_calls) || row.tool_calls.length>8))) {
+        (row.tool_calls!==undefined && (!Array.isArray(row.tool_calls) || row.tool_calls.length>5))) {
       throw new Error("Unexpected local model response.");
     }
     const content=row.content ? [{type:"text",text:row.content}] : [];

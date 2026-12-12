@@ -268,6 +268,7 @@ function attachWorkbenchImage(file) {
     setWorkbenchAttachmentStatus("That image couldn’t be opened. Choose another one.");
   };
   preview.src = url;
+  if (runtimeInfo.pi_agent) setWorkbenchAttachmentStatus("Start your prompt with /agent to use local vision and tools.");
   documentUI("attached-image-name").textContent = file.name || "Pasted image";
   documentUI("attached-image-preview").hidden = false;
   documentUI("composer-tools").open = false;
@@ -296,18 +297,22 @@ function documentModels() {
 
 function updateDocumentMode() {
   const files = workbenchDocument?.documents || [];
+  documentUI("document-agent-option").hidden = !runtimeInfo.pi_agent;
+  const agentMode = runtimeInfo.pi_agent && documentUI("document-agent-mode").checked;
   const sourceOnly = files.length > 1 || files.some(file => Array.isArray(file.pages));
   documentUI("document-analysis-mode").disabled = sourceOnly;
   const editAvailable = runtimeInfo.pi_document_preview === true && files.length === 1 && !sourceOnly
     && new TextEncoder().encode(files[0].contents || "").length <= 2000;
   documentUI("document-edit-option").hidden = !editAvailable;
   documentUI("document-edit-mode").disabled = !editAvailable;
-  if (sourceOnly || (!editAvailable && documentUI("document-edit-mode").checked)) documentUI("document-source-mode").checked = true;
+  if (!agentMode && (sourceOnly || (!editAvailable && documentUI("document-edit-mode").checked))) documentUI("document-source-mode").checked = true;
   const source = documentUI("document-source-mode").checked;
   const editing = documentUI("document-edit-mode").checked;
-  documentUI("document-model-options").hidden = source || editing;
-  documentUI("document-mode-note").textContent = sourceOnly
-    ? "Find quotes in the attached files. PDFs and collections use Source mode only. No file leaves this tab."
+  documentUI("document-model-options").hidden = source || editing || agentMode;
+  documentUI("document-mode-note").textContent = agentMode
+    ? "Let local models read and search up to 12,000 bytes of attached text and calculate. Uses your chat model choice. No history or cloud."
+    : sourceOnly
+    ? "Find quotes in the attached files. PDFs and collections support local quote lookup. No file leaves this tab."
     : editing ? (runtimeInfo.pi_document_cloud ? "Use the model you pick in chat." : "Pick a supported local Ollama model in chat.")
       + " Preview the changes, then download a copy."
     : source
@@ -457,7 +462,7 @@ function initWorkbenchDocuments() {
     clearWorkbenchDocument();
     form.elements.goal.focus();
   });
-  for (const id of ["document-source-mode", "document-analysis-mode", "document-edit-mode"])
+  for (const id of ["document-source-mode", "document-analysis-mode", "document-edit-mode", "document-agent-mode"])
     documentUI(id).addEventListener("change", updateDocumentMode);
   documentUI("document-model").addEventListener("change", updateDocumentConsent);
 }

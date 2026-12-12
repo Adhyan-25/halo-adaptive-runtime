@@ -45,7 +45,9 @@ Usage
   halo run [options] "Prompt"
 
 Model selection
-  --agent                     Use local Pi with a calculator (plain prompts only)
+  --agent                     Run Pi locally with tools
+  --image PATH                Attach one PNG, JPEG or WebP up to 2 MiB to --agent
+  --document PATH             Attach UTF-8 TXT or Markdown up to 12,000 bytes to --agent
   --smart                     Choose models automatically
   --model PROVIDER:MODEL      Pin one exact model for the run
   --candidate PROVIDER:MODEL  Add a model to the Smart pool (repeatable)
@@ -105,7 +107,7 @@ async function inputText(stdin) {
 function options(argv) {
   const string = {type:"string"}, many = {type:"string", multiple:true, default:[]}, flag = {type:"boolean"};
   const {values:v, positionals} = parseArgs({args:argv, allowPositionals:true, options:{
-    model:string, agent:flag, smart:flag, candidate:many, project:string, excerpt:many, stdin:string,
+    model:string, agent:flag, image:string, document:string, smart:flag, candidate:many, project:string, excerpt:many, stdin:string,
     "allow-cloud":many, hosted:flag, "saved-connection":flag, "local-only":flag, "strict-zero-cost":flag, budget:string,
     "cost-limit":string, port:string, json:flag,
   }});
@@ -119,6 +121,7 @@ function options(argv) {
     "Use --project with one to six excerpts, or use --stdin. See halo run --help.");
   const ids = [...new Set(v.model ? [v.model] : v.candidate)];
   requireInput(ids.length <= 12 && ids.every(id => modelRoute(id)), "Choose up to 12 exact provider:model IDs.");
+  requireInput((v.image === undefined && v.document === undefined) || v.agent, "Use --agent with --image or --document.");
   requireInput(!v.agent || (!v.hosted && !v["saved-connection"] && !v["allow-cloud"].length &&
     v.port === undefined && v.stdin === undefined && !v.project && ids.every(id=>!modelRoute(id).isCloud)),
     "Use --agent with a plain prompt and local Ollama models only.");
@@ -297,6 +300,27 @@ async function pairForReply({request,model,report,openPage = openPairingPage,wai
   throw new Error("HALO account pairing expired. Run the command again for a new code.");
 }
 
+async function readAgentFile(path, image) {
+  const {open,lstat} = require("node:fs/promises");
+  const cap = image ? 2*1024*1024 : 12000;
+  const allowed = image ? /\.(png|jpe?g|webp)$/i : /\.(txt|md)$/i;
+  requireInput(allowed.test(path), image ? "Choose a PNG, JPEG or WebP." : "Choose a UTF-8 TXT or Markdown file.");
+  const unreadable = () => { throw new Error("Cannot read the selected attachment."); };
+  requireInput((await lstat(path).catch(unreadable)).isFile(), "Select a regular file.");
+  const file = await open(path,"r").catch(unreadable);
+  try {
+    const {size} = await file.stat().catch(unreadable);
+    requireInput(size>0 && size<=cap, "Choose a nonempty attachment up to "+cap+" bytes.");
+    const data = Buffer.alloc(size);
+    const {bytesRead} = await file.read(data).catch(unreadable);
+    requireInput(bytesRead===size, "Attachment could not be read completely.");
+    if (image) return data.toString("base64");
+    const text = new TextDecoder("utf-8",{fatal:true}).decode(data);
+    requireInput(text.trim() && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text), "Choose readable UTF-8 text.");
+    return text;
+  } finally { await file.close(); }
+}
+
 async function run(argv, {request = fetch, stdin = process.stdin, commands, chooseModel, getCloudKey, pairReply = pairForReply, requireMode, report = () => {}} = {}) {
   const {v, ids, port, budget, costLimit, question} = options(argv);
   requireInput(!requireMode || v.smart || ids.length || (chooseModel && v.stdin === undefined),
@@ -324,6 +348,9 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
   const agent = v.agent ? await import("./pi-harness/agent.mjs").catch(()=>{
     throw new Error("Pi runtime unavailable. Use the full Windows CLI ZIP or install the locked Pi dependencies in the source checkout.");
   }) : null;
+  const attachments = {};
+  if (v.image !== undefined) attachments.image = await readAgentFile(v.image,true);
+  if (v.document !== undefined) attachments.document = await readAgentFile(v.document,false);
   const info = standalone ? {runtime:"local"} : await json(origin+"/api/relay");
   requireInput(info.runtime === "local", "A local HALO server is required.");
   const explicit = ids.map(modelRoute);
@@ -356,7 +383,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     for (let i=0; i<candidates.length && found<12; i+=12) {
       await Promise.all(candidates.slice(i,i+12).map(async m=>{
         const meta = await readJson(request,ollama+"/api/show",post({model:m.model}),5000).catch(()=>null);
-        m.connected = !!meta?.model_info && localTag(meta) && Array.isArray(meta.capabilities) && meta.capabilities.includes("tools");
+        m.connected = !!meta?.model_info && localTag(meta) && Array.isArray(meta.capabilities) && meta.capabilities.includes("tools") &&
+          (!attachments.image || meta.capabilities.includes("vision"));
         m.maxOutputTokens = 900;
         if (m.connected) found++;
       }));
@@ -393,8 +421,8 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
     });
   }
   listenForModelCommands();
-  const run = await execute({goal, models, agent:!!agent, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
-    routeBlock:block, budget, costLimit, noEligibleMessage:agent ? "Pi requires an installed local Ollama model with native tools support." : standalone && !hosted ?
+  const run = await execute({goal, models, agent:!!agent, agentDocument:!!attachments.document, primaryId:pinnedModel || ids[0], pinnedDirect:!!pinnedModel, policy:pinnedModel?"local":"adaptive",
+    routeBlock:block, budget, costLimit, noEligibleMessage:attachments.image ? "Choose a local Ollama model with vision and native tools support." : agent ? "Pi requires an installed local Ollama model with native tools support." : standalone && !hosted ?
       "No eligible local model. Check `ollama list` and the exact model tag, or install a local model." :
       "No connected, approved model is eligible for these limits.",
     selectStageModel: terminal ? () => selected : undefined,
@@ -404,7 +432,7 @@ async function run(argv, {request = fetch, stdin = process.stdin, commands, choo
       if (agent) {
         requireInput(!m.isCloud && m.provider === "ollama", "Pi requires a local model.");
         return agent.runAgentStage({modelId:m.model,expectedDigest:inventory.local_model_versions[m.model],
-          prompt,maxTokens:max_output_tokens,fetcher:request});
+          prompt,maxTokens:max_output_tokens,fetcher:request,...attachments});
       }
       if (v["saved-connection"]) {
         requireInput(stage === "reply" && m.id === v.model, "Saved connections require one pinned text reply.");

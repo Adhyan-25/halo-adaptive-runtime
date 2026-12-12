@@ -19,9 +19,9 @@ npm test
 
 The full offline approval fixture also needs POSIX, Git and Python 3.10+. This fixture is separate from the opt-in document editor below. General model handoffs and a sandboxed named-test runner are not included. No credentials, provider calls, or production setup are needed for these tests.
 
-## Local calculator agent
+## Local multimodal agent
 
-In a source checkout with dependencies installed, run `node tools/halo-cli.cjs run --agent --smart "Use the calculator to add 23 and 19"` from the repository root. Desktop accepts `/agent` before a plain prompt. The [CLI guide](../../docs/HALO_CLI.md#local-pi-agent) explains model selection and limits. The shared router passes one stage at a time to `agent.mjs`. Each Pi session starts with a single calculator tool. No original document tools are available. The Desktop bridge passes only a prompt, model tag, expected digest and token limit. Exact local identity and native tool declaration are checked before generation. Only an executed calculation increments the tool count.
+In a source checkout with dependencies installed, run `node tools/halo-cli.cjs run --agent --smart "Use the calculator to add 23 and 19"` from the repository root. Desktop accepts `/agent` before a plain prompt. The [CLI guide](../../docs/HALO_CLI.md#local-pi-agent) explains model selection and limits. The shared router passes one stage at a time to `agent.mjs`. The calculator is available on every stage. Only a supplied text attachment enables `read_document` and `search_document`. The local bridge accepts the selected text and image bytes alongside the prompt, tag, digest and token limit. It checks candidate metadata before Smart routing and checks exact model identity again at execution. Image data goes to the Ollama user message only for vision-capable models. Exact local identity and native tool declaration are checked before generation. Tool counts reflect actual calls. The separate document editor still requires review before downloading a copy.
 
 ## Opt-in document-edit Workbench
 

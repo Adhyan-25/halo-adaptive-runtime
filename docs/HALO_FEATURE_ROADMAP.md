@@ -17,7 +17,8 @@ The primary workflow starts with a plain task. Smart chooses among eligible mode
 3. **Implemented and tested offline.** Planned adaptive Smart runs can restart an unfinished text stage on another eligible model after a recognized output cutoff, context limit or rate limit. Completed handoffs survive. Direct and manual pins never transfer. Unknown usage blocks more cloud requests, and an OpenRouter throttle stops the run. See the [supported signals and verification limits](IMPLEMENTATION_PROGRESS.md#smart-continuation).
 
 4. **Implemented in source and tested offline.** [Local Pi execution](IMPLEMENTATION_PROGRESS.md#local-pi-execution) adds an opt-in calculator to direct and Smart stages in Desktop and the CLI. Smart can move completed handoffs between eligible local models. Live tool sessions stay on one model.
-5. **Next verification.** Exercise native calculator calls and cutoff recovery on physical Windows with exact model tags and digests. Evaluate additional tools and cloud execution separately with explicit permissions, per-call accounting and provider-specific evidence.
+5. **Local multimodal Pi.** Desktop and the CLI support selected images and bounded text reading and search. Desktop also accepts extracted text from searchable PDFs and collections. The CLI accepts one image and one text file together. Models must declare native tools and, for images, vision. No implicit cloud fallback.
+6. **Next verification.** Exercise image interpretation, document reads, native calculator calls and cutoff recovery on physical Windows with exact model tags and digests. Evaluate additional tools and cloud execution separately with explicit permissions, per-call accounting and provider-specific evidence.
 
 ## Next features
 

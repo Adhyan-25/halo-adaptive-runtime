@@ -39,6 +39,8 @@ function daemon({ replies = [], capabilities = ["completion", "tools"], digestFo
 const run = (fixture, options = {}) => runAgentStage({ modelId, prompt: "Compute the requested value.",
   maxTokens: 120, expectedDigest: digest, fetcher: fixture.fetcher, ...options });
 
+const toolCall = (name, args) => ({ type: "function", function: { name, arguments: args } });
+
 test("real Pi executes the native calculate tool and receives its computed result", async () => {
   const f = daemon({ replies: [
     { tool_calls: [calc("multiply", 6, 7)] },
@@ -76,35 +78,109 @@ test("plain text that claims calculation does not count as a tool call", async (
   assert.equal(f.requests[0].messages.some(message => message.role === "tool"), false);
 });
 
-test("the stage permits at most three model calls and two calculate calls", async () => {
+test("the stage permits at most six model calls and five tool calls", async () => {
   const f = daemon({ replies: [
     { tool_calls: [calc("add", 1, 2)] },
     { tool_calls: [calc("multiply", 3, 4)] },
-    { content: "The result is 12." },
+    { tool_calls: [calc("add", 12, 1)] },
+    { tool_calls: [calc("add", 13, 1)] },
+    { tool_calls: [calc("add", 14, 1)] },
+    { content: "The result is 15." },
   ] });
   const result = await run(f);
 
-  assert.equal(result.text, "The result is 12.");
-  assert.equal(result.agent.modelCalls, 3);
-  assert.equal(result.agent.toolCalls, 2);
+  assert.equal(result.text, "The result is 15.");
+  assert.equal(result.agent.modelCalls, 6);
+  assert.equal(result.agent.toolCalls, 5);
   assert.equal(f.chats.length, result.agent.modelCalls);
   assert.equal(f.requests[0].tools.length, 1);
   assert.equal(f.requests[0].tools[0].function.name, "calculate");
   for (const body of f.requests.slice(1)) {
     assert.ok(body.messages.some(message => message.role === "tool"), "each later turn receives prior tool output");
   }
-  assert.equal(result.input_tokens, 33);
-  assert.equal(result.output_tokens, 15);
+  assert.equal(result.input_tokens, 66);
+  assert.equal(result.output_tokens, 30);
 
   const overLimit = daemon({ replies: [
     { tool_calls: [calc("add", 1, 2)] },
     { tool_calls: [calc("multiply", 3, 4)] },
     { tool_calls: [calc("subtract", 12, 5)] },
+    { tool_calls: [calc("add", 1, 1)] },
+    { tool_calls: [calc("add", 1, 1)] },
+    { tool_calls: [calc("add", 1, 1)] },
   ] });
   await assert.rejects(run(overLimit), /tool-call limit/i);
-  assert.equal(overLimit.chats.length, 3, "there is no fourth model call");
-  assert.equal(overLimit.requests[2].messages.filter(message => message.role === "tool").length, 2,
-    "only the first two calculate calls execute");
+  assert.equal(overLimit.chats.length, 6, "there is no seventh model call");
+  assert.equal(overLimit.requests[5].messages.filter(message => message.role === "tool").length, 5,
+    "only the first five tool calls execute");
+});
+
+test("Pi sends canonical raw PNG, JPEG, and WebP base64 only to a vision-capable local model", async () => {
+  const samples = [
+    ["PNG", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+    ["JPEG", Buffer.from([0xff, 0xd8, 0xff, 0xd9])],
+    ["WebP", Buffer.from("RIFF", "ascii"), Buffer.from([4, 0, 0, 0]), Buffer.from("WEBP", "ascii")],
+  ].map(([type, ...parts]) => [type, Buffer.concat(parts).toString("base64")]);
+  for (const [type, image] of samples) {
+    const f = daemon({ capabilities: ["completion", "tools", "vision"], replies: [{ content: `Saw ${type}.` }] });
+    const result = await run(f, { image });
+    assert.equal(result.text, `Saw ${type}.`);
+    const user = f.requests[0].messages.find(message => message.role === "user");
+    assert.deepEqual(user.images, [image]);
+    assert.equal(user.content, "Compute the requested value.");
+    assert.equal(user.images[0].startsWith("data:"), false, "Ollama receives raw base64, not a data URL");
+  }
+
+  const noVision = daemon({ capabilities: ["completion", "tools"] });
+  await assert.rejects(run(noVision, { image: samples[0][1] }), /vision/i);
+  assert.equal(noVision.chats.length, 0);
+});
+
+test("image input is validated and capped at two MiB before Pi calls the model", async () => {
+  const valid = Buffer.from([0xff, 0xd8, 0xff, 0xd9, ...Buffer.alloc(2 * 1024 * 1024 - 4)]).toString("base64");
+  const f = daemon({ capabilities: ["tools", "vision"], replies: [{ content: "ok" }] });
+  assert.equal((await run(f, { image: valid })).text, "ok");
+
+  const tooLarge = Buffer.from([0xff, 0xd8, 0xff, 0xd9, ...Buffer.alloc(2 * 1024 * 1024 - 3)]).toString("base64");
+  const rejected = daemon({ capabilities: ["tools", "vision"] });
+  await assert.rejects(run(rejected, { image: tooLarge }), /image|2 MiB|size/i);
+  assert.equal(rejected.chats.length, 0);
+  await assert.rejects(run(daemon(), { image: "not-base64" }), /image|base64|invalid/i);
+});
+
+test("document tools read UTF-8 text by offset and search it alongside calculator", async () => {
+  const document = "Résumé: seven times six is 42.\nThe local source remains available for search.";
+  const f = daemon({ replies: [
+    { tool_calls: [toolCall("read_document", { offset: 0 })] },
+    { tool_calls: [toolCall("search_document", { query: "seven times six" })] },
+    { tool_calls: [calc("multiply", 7, 6)] },
+    { content: "The document says seven times six is 42." },
+  ] });
+  const result = await run(f, { document });
+
+  assert.equal(result.text, "The document says seven times six is 42.");
+  assert.equal(result.agent.modelCalls, 4);
+  assert.equal(result.agent.toolCalls, 3);
+  assert.deepEqual(f.requests[0].tools.map(tool => tool.function.name), ["calculate", "read_document", "search_document"]);
+  const readSchema = f.requests[0].tools.find(tool => tool.function.name === "read_document").function.parameters;
+  assert.equal(readSchema.properties.offset.type, "integer");
+  assert.deepEqual(readSchema.required, ["offset"]);
+  const searchSchema = f.requests[0].tools.find(tool => tool.function.name === "search_document").function.parameters;
+  assert.equal(searchSchema.properties.query.type, "string");
+  assert.deepEqual(searchSchema.required, ["query"]);
+  const toolResults = f.requests[1].messages.filter(message => message.role === "tool");
+  assert.ok(toolResults.some(message => message.content.includes("Résumé")));
+  assert.ok(f.requests[2].messages.some(message => message.role === "tool" && message.content.includes("seven times six")));
+  assert.ok(f.requests[3].messages.some(message => message.role === "tool" && message.content.includes("42")));
+});
+
+test("document input accepts at most 12,000 UTF-8 bytes", async () => {
+  const within = "é".repeat(6000);
+  const f = daemon({ replies: [{ content: "readable" }] });
+  assert.equal((await run(f, { document: within })).text, "readable");
+  const tooLarge = daemon();
+  await assert.rejects(run(tooLarge, { document: within + "é" }), /document|12,?000|size/i);
+  assert.equal(tooLarge.chats.length, 0);
 });
 
 test("tool capability and model digest are checked before using the local model", async () => {

@@ -50,7 +50,7 @@ def _run(payload, script=SCRIPT):
     env = {name: os.environ[name] for name in ("SystemRoot", "WINDIR", "TEMP", "TMP") if name in os.environ}
     try:
         result = subprocess.run([node, str(script)], cwd=ROOT, env=env, check=True, timeout=140,
-                                input=json.dumps(payload).encode("utf-8"), capture_output=True,
+                                input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), capture_output=True,
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return json.loads(result.stdout)
     except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
@@ -86,8 +86,23 @@ def edit(body, *, runner=None):
 
 
 def agent_stage(body):
-    if (not isinstance(body, dict) or set(body) != {"modelId", "prompt", "maxTokens", "expectedDigest"}
+    if isinstance(body, dict) and set(body) == {"candidates", "vision"}:
+        rows = body["candidates"]
+        if (type(body["vision"]) is not bool or not isinstance(rows, list) or not 1 <= len(rows) <= 48
+                or any(not isinstance(row, dict) or set(row) != {"modelId", "expectedDigest"}
+                       or not _valid_text(row["modelId"], 120)
+                       or not isinstance(row["expectedDigest"], str)
+                       or not re.fullmatch(r"sha256:[0-9a-f]{64}", row["expectedDigest"]) for row in rows)):
+            raise EditError("Invalid local model selection.")
+        result = _run(body, ROOT / "run-agent.mjs")
+        if not isinstance(result, dict) or not isinstance(result.get("eligible"), list):
+            raise EditError("Cannot check local Pi models.")
+        return result
+    if (not isinstance(body, dict) or set(body) - {"image", "document"} != {"modelId", "prompt", "maxTokens", "expectedDigest"}
             or not _valid_text(body.get("modelId"), 120) or not _valid_text(body.get("prompt"), 16384)
+            or ("image" in body and (not isinstance(body["image"], str)
+                or not 0 < len(body["image"]) <= 2796204 or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", body["image"])))
+            or ("document" in body and not _valid_text(body["document"], 12000))
             or type(body.get("maxTokens")) is not int or not 1 <= body["maxTokens"] <= 8192
             or not isinstance(body.get("expectedDigest"), str)
             or not re.fullmatch(r"sha256:[0-9a-f]{64}", body["expectedDigest"])):

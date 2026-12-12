@@ -3187,15 +3187,25 @@ async function runWorkbenchImage(attachment, compare) {
 const isAgentPrompt = value => /^\/agent(?:\s|$)/i.test(value.trim());
 const localAgentModel = m => m.provider === "ollama" && !m.isCloud && m.verifiedVersion;
 
-async function callPiStage(entry, prompt, maxTokens) {
+function piDocumentText(attachment) {
+  const text = attachment.documents.map((file,index) => {
+    const body = file.pages ? file.pages.map((page,n)=>"[Page "+(n+1)+"]\n"+page.contents).join("\n") : file.contents;
+    return attachment.documents.length > 1 ? "[Document "+(index+1)+"]\n"+body : body;
+  }).join("\n\n");
+  if (!text.trim() || new TextEncoder().encode(text).length > 12000)
+    throw new Error("Select up to 12,000 bytes of extracted text for Local Pi, including document and page labels.");
+  return text;
+}
+
+async function callPiStage(entry, prompt, maxTokens, attachments) {
   if (entry.provider !== "ollama" || entry.isCloud || !entry.verifiedVersion)
     throw new Error("Pi needs a versioned local Ollama model.");
   const response = await fetch("/api/pi-agent", {
     method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({modelId:entry.model,expectedDigest:entry.verifiedVersion,prompt,maxTokens}),
+    body:JSON.stringify({modelId:entry.model,expectedDigest:entry.verifiedVersion,prompt,maxTokens,...attachments}),
     signal:AbortSignal.timeout(145000)
   });
-  if (!response.ok) throw new Error("Local Pi stage failed. Check installed model tools support and refresh your models.");
+  if (!response.ok) throw new Error(attachments?.image ? "Choose a local model with both vision and tools, and check the image." : "Local Pi stage failed. Check installed model tools support and refresh your models.");
   return response.json();
 }
 
@@ -3217,14 +3227,20 @@ async function runExecution(compare) {
   if (settingsDialog.open) settingsDialog.close();
   const imageAttachment = typeof getWorkbenchImageAttachment === "function" && getWorkbenchImageAttachment();
   const submittedGoal = form.elements.goal.value.trim();
-  const agent = isAgentPrompt(submittedGoal);
-  if (agent && (compare || imageAttachment || workbenchDocument || runtimeInfo.runtime !== "local" || !runtimeInfo.pi_agent)) {
-    showNotice("Use /agent with a plain prompt in HALO Desktop and a local Ollama model. Nothing was sent.");
+  const documentAgent = workbenchDocument && documentUI("document-agent-mode").checked;
+  const agent = isAgentPrompt(submittedGoal) || !!documentAgent;
+  const agentAttachment = agent && (imageAttachment || workbenchDocument);
+  if (agent && workbenchDocument && !documentAgent) {
+    showNotice("Select Local Pi agent in Document mode to let the model read the attachment. Nothing was sent.");
     return;
   }
-  if (imageAttachment) return runWorkbenchImage(imageAttachment, compare);
+  if (agent && (compare || runtimeInfo.runtime !== "local" || !runtimeInfo.pi_agent)) {
+    showNotice("Use /agent in HALO Desktop with a local Ollama model. Nothing was sent.");
+    return;
+  }
+  if (imageAttachment && !agent) return runWorkbenchImage(imageAttachment, compare);
   removeWorkbenchImageResult();
-  if (workbenchDocument) {
+  if (workbenchDocument && !agent) {
     if (!compare) return runWorkbenchDocument();
     showNotice("Remove the attachment before comparing models. No document was sent.");
     return;
@@ -3240,7 +3256,7 @@ async function runExecution(compare) {
   }
 
   const budget = Math.max(0, Math.min(100000, Math.trunc(budgetInput.valueAsNumber || 0)));
-  const goalText = agent ? submittedGoal.slice(6).trim() : submittedGoal;
+  const goalText = isAgentPrompt(submittedGoal) ? submittedGoal.slice(6).trim() : submittedGoal;
   if (!goalText) { showNotice("Enter a prompt after /agent."); return; }
   const route = workbenchModelRoute(compare);
   if (agent && !route.models.some(m => m.connected && localAgentModel(m))) {
@@ -3265,7 +3281,7 @@ async function runExecution(compare) {
   const strictZeroCost = strictZeroCostControl.checked;
   const prefs = routingPrefs.get();
   const useLearning = prefs.learn && !compare && !privateRun && !agent;
-  if (!compare && pendingPromptEdit) {
+  if (!agentAttachment && !compare && pendingPromptEdit) {
     // Keep the old saved chat and edit only the in-memory continuation on Send.
     chatTurns = chatTurns.slice(0, pendingPromptEdit.index);
     activeChatPrefix = privateRun ? [] : chatTurns.map(turn => turn.id).filter(Boolean).slice(-20);
@@ -3274,7 +3290,7 @@ async function runExecution(compare) {
     activeChatResult = null;
     cancelPromptEdit(false);
   }
-  if (!compare && viewingSavedTrace) {
+  if (!agentAttachment && !compare && viewingSavedTrace) {
     chatTurns = []; viewingSavedTrace = false; activeChatId = null; activeChatTitle = ""; activeChatPrefix = []; activeChatResult = null; displayedChatKey = null;
   }
   const conversation = compare || agent ? { priorTurns: [], pinned: null } : chatRoute(requiredModels, policy);
@@ -3290,19 +3306,32 @@ async function runExecution(compare) {
   const previousChoice = chatTurns.at(-1)?.choice;
   const modelChange = choice && previousChoice && choice.id !== previousChoice.id
     ? [previousChoice.label, choice.label] : undefined;
+  const attachments = {};
   const executeTask = async values => {
     const startedAt = performance.now();
+    let models = (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
+      .filter(model => (!agent || localAgentModel(model)) && (!conversation.pinned || model.id === conversation.pinned.id));
+    if (agent && values.policy === "adaptive" && models.length > 1) {
+      const candidates = models.filter(m=>m.connected).map(m=>({modelId:m.model,expectedDigest:m.verifiedVersion}));
+      const response = await fetch("/api/pi-agent", {
+        method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({candidates,vision:!!imageAttachment}),signal:AbortSignal.timeout(20000)
+      });
+      if (!response.ok) throw new Error("Could not check local Pi models.");
+      const {eligible} = await response.json();
+      models = models.filter(m=>eligible.includes(m.model));
+      if (!models.length) throw new Error(imageAttachment ? "Choose a local model with both vision and tools." : "Choose a local model with tools.");
+    }
     const result = await HaloTasks.execute({
-    ...values, strategy, costLimit, agent, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
-    models: (values.policy === "adaptive" ? poolSnapshot : pinnedSnapshot)
-      .filter(model => (!agent || localAgentModel(model)) && (!conversation.pinned || model.id === conversation.pinned.id))
-      .map(model => agent ? {...model,contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
+    ...values, strategy, costLimit, agent, agentDocument:!!attachments.document, priorTurns: conversation.priorTurns, pinnedDirect: Boolean(route.pinnedId),
+    models: models.map(model => agent ? {...model,...(imageAttachment ? {adapterModalities:["image"]} : {}),contextTokens:Math.min(4096, model.contextTokens || 4096),maxOutputTokens:Math.min(900, model.maxOutputTokens || 900)}
         : plannedSmart && values.policy === "adaptive" ? withAssignmentEvidence(model) : model),
     routeBlock: (entry, attempts) => HaloRoutingPreferences.routeBlock(entry,prefs,attempts),
     rankHistory: (rows, context, price) => HaloRoutingPreferences.rankWithHistory(rows,{ ...context, effort:prefs.effort, modality:prefs.modality },privateRun ? [] : routingPrefs.samples(),useLearning ? prefs : {...prefs,learn:false},price),
     eligibleModel: strictZeroCost ? allowsStrictModel : undefined,
     noEligibleMessage: strictZeroCost ? ZERO_COST_GUIDANCE : undefined,
-    call: (entry, prompt, stage, context, limit) => agent ? callPiStage(entry, prompt, limit) : callModelStage(entry, prompt, stage, context, limit,
+    call: (entry, prompt, stage, context, limit) => agent ? (agentAttachment && agentAttachment !== (getWorkbenchImageAttachment() || workbenchDocument)
+      ? Promise.reject(new Error("Attachment removed.")) : callPiStage(entry, prompt, limit, attachments)) : callModelStage(entry, prompt, stage, context, limit,
       strictZeroCost, useLearning, prefs.effort, phase => {
         const attempt = usageProgress?.steps?.findLast(step => step.status === "running");
         if (!attempt || attempt.request_phases?.includes(phase)) return;
@@ -3310,6 +3339,7 @@ async function runExecution(compare) {
         if (!compare && !viewingSavedTrace) renderWorkflowSteps(usageProgress.steps, usageProgress.status, usageProgress.policy);
       }, privateRun),
     onProgress: current => {
+      if (agentAttachment) return;
       usageProgress = current;
       if (compare) return;
       renderCloudUsage();
@@ -3336,6 +3366,37 @@ async function runExecution(compare) {
     }
     return result;
   };
+  if (agentAttachment) {
+    const panel = imageAttachment ? imageResultPanel() : documentUI("document-result");
+    const current = () => agentAttachment === (getWorkbenchImageAttachment() || workbenchDocument);
+    showNotice();
+    busy = true;
+    runButton.disabled = true;
+    panel.hidden = false;
+    panel.replaceChildren(element("p", "", "Local Pi is checking the attachment…"));
+    try {
+      if (imageAttachment) attachments.image = await fileImageBase64(imageAttachment.file);
+      else attachments.document = piDocumentText(agentAttachment);
+      if (!current() || form.elements.goal.value.trim() !== submittedGoal || composerPinnedId !== route.pinnedId)
+        throw new Error("The attachment or model changed. Review your selection and send again.");
+      const result = await executeTask({goal:goalText,policy,budget,primaryId,cloudId});
+      if (!current()) return;
+      if (result.status !== "completed") throw new Error(result.error || "Local Pi stopped.");
+      const answer = element("div", "assistant-content");
+      panel.replaceChildren(element("h3", "", "Local Pi · Unsaved answer"),answer);
+      renderAssistantMarkdown(answer, result.result);
+      for (const step of result.steps) panel.append(element("p","field-note",
+        [step.model,step.status,HaloTasks.describeRoute(step).summary,step.reason].filter(Boolean).join(" · ")));
+    } catch (error) {
+      if (current()) panel.replaceChildren(element("p","step-error",error.message));
+    } finally {
+      busy = false;
+      runButton.disabled = false;
+      if (current()) panel.scrollIntoView({block:"nearest"});
+      else if (imageAttachment) panel.remove();
+    }
+    return;
+  }
   showNotice();
   busy = true;
   updateHistoryDeletionControls();
@@ -3480,11 +3541,11 @@ function openPreflight() {
   try {
     const route=workbenchModelRoute(false);
     const { policy, models }=route;
-    if (isAgentPrompt(form.elements.goal.value)) {
+    if (isAgentPrompt(form.elements.goal.value) || (workbenchDocument && documentUI("document-agent-mode").checked)) {
       const local = runtimeInfo.runtime === "local" && runtimeInfo.pi_agent &&
         models.some(m => m.connected && localAgentModel(m));
       content.append(add(local
-        ? "Local Pi · No cloud calls or prior turns. Each stage attempt allows up to three local model calls and two calculator calls. HALO checks native tool support before sending the prompt."
+        ? "Local Pi · No cloud calls or prior turns. Each stage attempt allows up to six local model calls and five tool calls. HALO checks native tool support before sending the prompt."
         : "Use /agent in HALO Desktop with an installed local Ollama model that supports tools. Nothing was sent."));
       dialog.showModal();
       return;

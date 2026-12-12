@@ -1,6 +1,7 @@
 """Workbench -> real Pi subprocess -> synthetic loopback Ollama -> edited file."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import base64
 import os
 from pathlib import Path
 import tempfile
@@ -40,13 +41,21 @@ class Daemon(BaseHTTPRequestHandler):
         body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path=="/api/show":
             assert body["model"]=="fixture:latest"
-            return self.answer({"capabilities":["tools"],"model_info":{}})
+            return self.answer({"capabilities":["tools","vision"],"model_info":{}})
         assert self.path=="/api/chat"
         assert body["model"]=="fixture:latest"
         history=body["messages"]
         assert history[0]["role"]=="system"
         assert all("old ordinary chat" not in msg["content"] for msg in history)
-        if body["tools"][0]["function"]["name"]=="calculate":
+        if any(m.get("images") for m in history):
+            assert history[1]["images"][0].startswith("iVBOR")
+            return self.answer({"model":"fixture:latest","done":True,"message":{"role":"assistant","content":"Image received"}})
+        if any(tool["function"]["name"]=="read_document" for tool in body["tools"]):
+            if history[-1]["role"]=="tool":
+                assert "Synthetic garden" in history[-1]["content"]
+                return self.answer({"model":"fixture:latest","done":True,"message":{"role":"assistant","content":"Garden found"}})
+            name,args="read_document",{"offset":0}
+        elif body["tools"][0]["function"]["name"]=="calculate":
             if history[-1]["role"]=="tool":
                 assert "42" in history[-1]["content"]
                 return self.answer({"model":"fixture:latest","done":True,"message":{"role":"assistant","content":"42"}})
@@ -109,13 +118,36 @@ if __name__=="__main__":
         page.evaluate("pickComposerRoute('ollama:fixture:latest')")
         page.locator("#goal").fill("/agent Calculate 6 times 7")
         page.evaluate("openPreflight()")
-        assert "two calculator calls" in page.locator("#preflight-content").inner_text()
+        assert "five tool calls" in page.locator("#preflight-content").inner_text()
         page.evaluate("document.querySelector('#preflight').close()")
         page.locator("#run-button").click()
         wait_for(page, "!busy && selectedRun?.result==='42'")
         assert page.evaluate("selectedRun.steps[0].agent.toolCalls===1 && selectedRun.steps[0].agent.modelCalls===2")
         assert page.evaluate("selectedRun.goal.startsWith('/agent ') && chatTurns.at(-1).goal===selectedRun.goal")
         print("PASS desktop /agent -> real Pi -> synthetic calculator round trip")
+        assert page.evaluate("""async () => {
+          const probe = await fetch('/api/pi-agent',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({vision:true,candidates:[
+              {modelId:'fixture:latest',expectedDigest:'sha256:'+'a'.repeat(64)},
+              {modelId:'missing:latest',expectedDigest:'sha256:'+'b'.repeat(64)}
+            ]})});
+          return (await probe.json()).eligible;
+        }""")==["fixture:latest"]
+        saved = page.evaluate("runs.length")
+        page.locator("#attach-document-file").set_input_files(
+            {"name":"notes.md","mimeType":"text/markdown","buffer":b"Synthetic garden"})
+        page.get_by_role("radio",name="Local Pi agent").check()
+        page.locator("#goal").fill("Read the attached text")
+        page.locator("#run-button").click()
+        expect(page.locator("#document-result")).to_contain_text("Garden found",timeout=20000)
+        page.locator("#remove-document").click()
+        png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        page.locator("#attach-document-file").set_input_files({"name":"fixture.png","mimeType":"image/png","buffer":png})
+        page.locator("#goal").fill("/agent Describe this image")
+        page.locator("#run-button").click()
+        expect(page.locator("#image-result")).to_contain_text("Image received",timeout=20000)
+        assert page.evaluate("runs.length")==saved
+        print("PASS unsaved local Pi document and image runs")
         browser.close()
         for s in (stub,main):
             s.shutdown()

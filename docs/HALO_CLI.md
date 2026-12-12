@@ -23,11 +23,16 @@ Use the Windows CLI ZIP or a source checkout with Node 22.19+ and `npm ci --pref
 ```sh
 halo run --agent --smart "Calculate 18 times 24 and explain the result"
 halo run --agent --model ollama:MODEL_TAG "Use the calculator to divide 144 by 12"
+halo run --agent --smart --image chart.png "Explain the chart"
+halo run --agent --smart --document notes.md "Find the launch date"
+halo run --agent --smart --image chart.png --document notes.md "Compare the chart with the notes"
 ```
 
-Replace `ollama:MODEL_TAG` with an exact ID from `halo models`. On Windows, run `.\halo.cmd` from the extracted folder in place of `halo`. Omit the mode to choose interactively. In Smart mode, `/model` changes upcoming stages. Each stage attempt can make up to three local model calls and two calculator calls in two minutes. The trace shows actual counts for returned stages. A text answer can have zero tool calls. Use `--json` to inspect `steps[].agent`.
+Replace `ollama:MODEL_TAG` with an exact ID from `halo models`. On Windows, run `.\halo.cmd` from the extracted folder in place of `halo`. Omit the mode to choose interactively. In Smart mode, `/model` changes upcoming stages. Each stage attempt can make up to six local model calls and five tool calls in two minutes. The trace shows actual counts for returned stages. A text answer can have zero tool calls. Use `--json` to inspect `steps[].agent`.
 
-Agent mode is for plain prompts. It rejects cloud models, saved connections, relay ports and source options. It cannot open files, write changes, run a shell or browse. Smart shares completed text handoffs between stages, never a live Pi session.
+Attachments are optional. Choose one PNG, JPEG or WebP up to 2 MiB and one UTF-8 TXT or Markdown file up to 12,000 bytes. Use quotes around paths containing spaces. HALO reads those files once. Each eligible local model used by Smart can receive the image and request excerpts from the selected text. Pin one model to restrict access to that model. Images require both vision and tool support. The trace counts actual tool calls, including document reads and searches. An image can be processed without a tool call.
+
+Agent mode rejects cloud models, saved connections, relay ports and project excerpt options. The model cannot choose paths, write changes, run a shell or browse. Smart shares completed text handoffs between stages and starts a fresh Pi session for each attempt.
 
 ## Run a task
 

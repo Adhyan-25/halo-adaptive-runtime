@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { run } from "../halo-cli.cjs";
 
 const model="math:latest";
@@ -37,6 +40,61 @@ test("agent refuses cloud, relay and source options before discovery", async()=>
   for(const args of [["--model","gemini:fixture"],["--smart","--port","8765"],["--smart","--stdin","a:1-1"],
     ["--smart","--allow-cloud","gemini:fixture","--hosted"]]){
     await assert.rejects(run(["run","--agent",...args,"Prompt"],{request:()=>assert.fail()}),/plain prompt and local/);
+  }
+});
+
+test("CLI reads only explicitly selected image and document files and stays local", async()=>{
+  const directory=await mkdtemp(join(tmpdir(),"halo-pi-attachments-"));
+  try {
+    const imagePath=join(directory,"selected.webp");
+    const documentPath=join(directory,"selected.md");
+    const otherImage=join(directory,"other.png");
+    const otherDocument=join(directory,"other.txt");
+    const imageBytes=Buffer.concat([Buffer.from("RIFF"),Buffer.from([4,0,0,0]),Buffer.from("WEBP")]);
+    await writeFile(imagePath,imageBytes);
+    await writeFile(documentPath,"Selected document: seven times six is 42.\nOnly this text should be read.");
+    await writeFile(otherImage,Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+    await writeFile(otherDocument,"Do not read this other file.");
+    const chats=[];
+    const result=await run(["run","--agent","--model",id,"--image",imagePath,"--document",documentPath,
+      "Use the selected image and document to answer."],{
+      request:async(url,init)=>{
+        assert.equal(new URL(url).origin,"http://127.0.0.1:11434","attachments must never be sent to a cloud or relay endpoint");
+        assert.equal(init.redirect,"error");
+        const body=init.body && JSON.parse(init.body);
+        if(url.endsWith("/api/tags")) return Response.json({models:[{name:model,digest:"a".repeat(64),size:100}]});
+        if(url.endsWith("/api/show")) return Response.json({model_info:{},capabilities:["tools","vision"]});
+        assert.ok(url.endsWith("/api/chat"));
+        assert.equal(body.model,model);
+        chats.push(body);
+        const user=body.messages.find(message=>message.role==="user");
+        assert.deepEqual(user.images,[imageBytes.toString("base64")]);
+        assert.equal(user.images[0].startsWith("data:"),false);
+        assert.ok(body.tools.some(tool=>tool.function.name==="read_document"));
+        assert.ok(body.tools.some(tool=>tool.function.name==="search_document"));
+        const message={role:"assistant",content:""};
+        if(chats.length===1) message.tool_calls=[{function:{name:"read_document",arguments:{offset:0}}}];
+        else if(chats.length===2){
+          assert.ok(body.messages.some(m=>m.role==="tool"&&m.content.includes("Selected document")));
+          assert.ok(!body.messages.some(m=>m.role==="tool"&&m.content.includes("other file")));
+          message.tool_calls=[{function:{name:"search_document",arguments:{query:"seven times six"}}}];
+        } else {
+          assert.ok(body.messages.some(m=>m.role==="tool"&&m.content.includes("seven times six")));
+          message.content="The selected document says seven times six is 42.";
+        }
+        return Response.json({model,done:true,message,prompt_eval_count:10,eval_count:5});
+      }
+    });
+    assert.equal(result.answer,"The selected document says seven times six is 42.",JSON.stringify(result));
+    assert.equal(result.steps[0].agent.modelCalls,3);
+    assert.equal(result.steps[0].agent.toolCalls,2);
+    assert.equal(result.steps[0].agent.documentCalls,2);
+    assert.equal(result.usage.cloud_calls,0);
+    assert.equal(chats.length,3);
+    assert.equal((await readFile(imagePath)).toString("base64"),imageBytes.toString("base64"));
+    assert.equal((await readFile(otherDocument,"utf8")).includes("other file"),true);
+  } finally {
+    await rm(directory,{recursive:true,force:true});
   }
 });
 

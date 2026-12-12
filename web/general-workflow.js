@@ -290,10 +290,15 @@
             step.model=response.model||entry.model;
             if(options.agent && entry.provider==="ollama" && !entry.isCloud && response.agent) {
               const {modelCalls,toolCalls}=response.agent;
-              if(!Number.isInteger(modelCalls)||modelCalls<1||modelCalls>3||
-                  !Number.isInteger(toolCalls)||toolCalls<0||toolCalls>2) throw new Error("Invalid Pi stage counts.");
+              if(!Number.isInteger(modelCalls)||modelCalls<1||modelCalls>6||
+                  !Number.isInteger(toolCalls)||toolCalls<0||toolCalls>5) throw new Error("Invalid Pi stage counts.");
               step.agent={modelCalls,toolCalls};
-              step.reason=[step.reason,`Pi · Model calls: ${modelCalls} · Calculator calls: ${toolCalls}.`].filter(Boolean).join(" ");
+              if (options.agentDocument) {
+                const count=response.agent.documentCalls;
+                if (!Number.isInteger(count) || count<0 || count>toolCalls) throw new Error("Invalid document tool counts.");
+                step.agent.documentCalls=count;
+              }
+              step.reason=[step.reason,`Pi · Model calls: ${modelCalls} · Tool calls: ${toolCalls}.`].filter(Boolean).join(" ");
             }
             // Only the local server's verified, exact identity is learnable.
             if (!entry.isCloud && entry.provider === 'ollama' && response.auth_source === 'local'
@@ -307,6 +312,10 @@
             if(response.stop_reason==="output-limit") {
               step.status="failed"; step.error_code="OUTPUT_LIMIT"; step.rejection_kind="output-limit";
               step.error="The model reached its output limit. Its incomplete response was not used.";
+            } else if (options.agentDocument && ["reply","solve"].includes(stage) && !step.agent?.documentCalls) {
+              step.status="rejected";
+              step.error="Read or search the attached document with a tool before answering.";
+              run.metrics.validation_rejections++;
             } else {
               step.raw_text=typeof response.text==="string" ? response.text : "";
               try { result=validate(stage==="reply" ? step.raw_text : JSON.parse(step.raw_text)); step.status="ok"; }

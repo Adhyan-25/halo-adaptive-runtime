@@ -311,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
                 return self.respond(403, {"error": "Open Workbench to use Pi." if agent else "Open Workbench to edit a document."})
             try:
-                payload = self._read_json(100000 if agent else 18000)
+                payload = self._read_json(3000000 if agent else 18000)
                 if not RUN_LOCK.acquire(blocking=False):
                     return self.respond(409, {"error": "Another HALO task is running."})
                 try:
